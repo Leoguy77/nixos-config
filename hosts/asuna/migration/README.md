@@ -215,7 +215,7 @@ Two directories held secrets that existed nowhere else and were matched by no
 | Path | Contains |
 |---|---|
 | `/home/leoguy77/.ssh` | `github` (OPENSSH PRIVATE KEY, Jul 2025 — the GitHub deploy key; lose it and the repo is unreachable from the new host), `github.pub`, `authorized_keys` + two `.bak` copies, `known_hosts{,.old}` |
-| `/home/leoguy77/.config` | 48 KB total: `frank-worker/config.yaml` (holds `api_key: frai_L6uP…` and `server_url: https://frank.flipdot.org`), `attic/config.toml` (holds the `pi-cache` server token for `http://172.22.0.8:8080`), `nix/nix.conf`, `systemd/user/frank-worker.service`, `htop/htoprc` |
+| `/home/leoguy77/.config` | 48 KB total: `frank-worker/config.yaml` (holds an `api_key` for the frank service and its `server_url`), `attic/config.toml` (holds the `pi-cache` server token for `http://172.22.0.8:8080`), `nix/nix.conf`, `systemd/user/frank-worker.service`, `htop/htoprc` |
 
 Both are restored and verified: the `github` key came back byte-identical
 (md5 `65063d203ed2b37c30fde9b1ca7b05b8`) in snapshot `1c95b5c0`.
