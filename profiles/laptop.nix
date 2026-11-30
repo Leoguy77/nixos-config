@@ -232,11 +232,17 @@
   # default afterwards, it just does not get to break the resume.
   #
   # The entry id is the content hash in /boot/loader/entries/nixos-<sha>.conf,
-  # so it is found by matching `linux /.../linux-$(uname -r)/...` against the
-  # .conf files rather than by guessing a generation number. If anything about
-  # that does not line up (no /boot access, no match, bootctl missing) the hook
-  # exits quietly and the system boots whatever was default before -- the same
-  # behaviour as not having this hook. It never blocks hibernation.
+  # so it is found by matching `init=/nix/store/<booted-system>/init` against
+  # the .conf `options` line. NOT by kernel version: systemd-boot writes
+  # `linux /EFI/nixos/<hash>-linux-7.3.6-bzImage.efi`, a kernel-only match has
+  # to allow for the suffix, and the live /boot here holds three separate 7.3.6
+  # entries (generations 69-71), so version alone does not identify one entry
+  # anyway. The init path is the booted system exactly, which is what the image
+  # must resume into.
+  #
+  # If anything does not line up (no /boot access, no match, bootctl missing)
+  # the hook exits quietly and the system boots whatever was default before --
+  # the same behaviour as not having this hook. It never blocks hibernation.
   #
   # This matters because autoUpgrade runs `nixos-rebuild switch` (not `boot`)
   # and activation never changes the kernel in memory: the journal shows the
@@ -252,10 +258,10 @@
       # Pretrigger only: after the resume the boot already happened.
       [ "$1" = "pre" ] || exit 0
 
-      kernel=$(${pkgs.coreutils}/bin/uname -r)
+      booted=$(${pkgs.coreutils}/bin/readlink -f /run/booted-system)
       for entry in /boot/loader/entries/*.conf; do
-        # The entry for the running kernel is the only one naming it.
-        ${pkgs.gnugrep}/bin/grep -q -- "linux /.*linux-$kernel/" "$entry" 2>/dev/null || continue
+        # The entry for the running system is the one whose init= names it.
+        ${pkgs.gnugrep}/bin/grep -q -- "init=$booted/init" "$entry" 2>/dev/null || continue
         id=$(basename "$entry" .conf)
         ${pkgs.systemd}/bin/bootctl set-oneshot "$id" 2>/dev/null && exit 0
         exit 0
