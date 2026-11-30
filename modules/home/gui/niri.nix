@@ -42,6 +42,19 @@ in
     lib.mkEnableOption "the Niri session (config + bar + launcher + locker)";
 
   config = lib.mkIf cfg.enable {
+    # The one plugin this host runs: a bar glyph while the running system is
+    # not the one the profile will boot. It goes under ~/.local/share, not
+    # ~/.config -- that is where noctalia discovers local plugins, with no
+    # source entry needed (log: `loaded plugin 'local/kernel-pending'`).
+    #
+    # Store paths, so editing the widget is a rebuild like any other change.
+    # Lint before building that: `noctalia plugins lint
+    # modules/home/gui/niri/plugins/kernel-pending` (offline, no shell needed).
+    xdg.dataFile = {
+      "noctalia/plugins".source = ./niri/plugins;
+      "noctalia/plugins".recursive = true;
+    };
+
     # ── Compositor ────────────────────────────────────────────────────────
     # The config is a real file in this repo (config.kdl, next to this module)
     # symlinked out of the store rather than inlined into a store path. That is

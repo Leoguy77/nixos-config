@@ -69,7 +69,20 @@
   # and reboot disk modes, with pm_test at [none] and the i2c touchpad pruned
   # from the wake sources. 7.3.4 reaches S4 every time. Newer than 6.18, not a
   # step backwards.
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  #
+  # Pinned to the 7.3 series rather than _latest on purpose. Two separate
+  # failures live here:
+  #   - 6.18 (what linuxPackages, the LTS default, resolves to today -- check
+  #     with `nix eval` before assuming) cannot hibernate at all.
+  #   - a hibernation image can only be restored by the exact kernel that wrote
+  #     it: <asm/suspend.h> RESTORE_MAGIC is build-time, so a different build
+  #     aborts with "Unrecognized hibernate image header format!" and the
+  #     session is gone. _latest jumps series whenever nixpkgs moves, which
+  #     turns a resume into a cold boot with no warning at the point of sleep.
+  # 7.3 still receives stable patch releases, so this is not a frozen kernel.
+  # When 7.3 reaches EOL nixpkgs drops linuxPackages_7_3 and evaluation fails
+  # loudly -- that is the intended reminder, not a silent jump to 8.x.
+  boot.kernelPackages = pkgs.linuxPackages_7_3;
 
   # Lid close: suspend-then-hibernate on battery, stay awake on external power.
   #
@@ -200,5 +213,52 @@
       ${pkgs.coreutils}/bin/sleep 1
       echo 1 > /sys/bus/pci/devices/0000:00:15.1/remove
       echo 1 > /sys/bus/pci/rescan
+    '';
+
+  # Resume survives a kernel upgrade.
+  #
+  # A hibernation image can only be restored by the kernel that wrote it:
+  # <asm/suspend.h> RESTORE_MAGIC is build-time, so a different build aborts
+  # with "Unrecognized hibernate image header format!" and the session is lost
+  # (2026-11-30 08:46:30, kernel 7.3.5 image, 7.3.6 booted). Noctalia's bar
+  # widget warns about that, but a warning cannot follow the laptop through a
+  # closed lid, and being asleep is exactly when nobody reads it.
+  #
+  # So the pre-hibernate half of this hook pins the NEXT boot to the entry the
+  # system is running right now, using systemd-boot's LoaderEntryOneShot. In
+  # systemd-boot, src/boot/boot.c:1700 reads the variable and unsets it, and
+  # :1954 gives it priority over `default`, so it applies to one boot and then
+  # disappears -- an upgrade staged while the laptop slept still becomes the
+  # default afterwards, it just does not get to break the resume.
+  #
+  # The entry id is the content hash in /boot/loader/entries/nixos-<sha>.conf,
+  # so it is found by matching `linux /.../linux-$(uname -r)/...` against the
+  # .conf files rather than by guessing a generation number. If anything about
+  # that does not line up (no /boot access, no match, bootctl missing) the hook
+  # exits quietly and the system boots whatever was default before -- the same
+  # behaviour as not having this hook. It never blocks hibernation.
+  #
+  # This matters because autoUpgrade runs `nixos-rebuild switch` (not `boot`)
+  # and activation never changes the kernel in memory: the journal shows the
+  # 2026-11-30 08:56:43 switch onto the 7.3.6 system happening while 7.3.5 was
+  # still the running kernel, so a hibernation written after that switch had a
+  # 7.3.5 image, a 7.3.6 default entry, and no way to resume.
+  environment.etc."systemd/system-sleep/pin-resume-kernel".source =
+    pkgs.writeShellScript "pin-resume-kernel" ''
+      case "$2" in
+        hibernate | suspend-then-hibernate) ;;
+        *) exit 0 ;;
+      esac
+      # Pretrigger only: after the resume the boot already happened.
+      [ "$1" = "pre" ] || exit 0
+
+      kernel=$(${pkgs.coreutils}/bin/uname -r)
+      for entry in /boot/loader/entries/*.conf; do
+        # The entry for the running kernel is the only one naming it.
+        ${pkgs.gnugrep}/bin/grep -q -- "linux /.*linux-$kernel/" "$entry" 2>/dev/null || continue
+        id=$(basename "$entry" .conf)
+        ${pkgs.systemd}/bin/bootctl set-oneshot "$id" 2>/dev/null && exit 0
+        exit 0
+      done 2>/dev/null
     '';
 }

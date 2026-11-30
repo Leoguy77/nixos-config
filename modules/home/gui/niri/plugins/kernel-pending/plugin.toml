@@ -1,0 +1,25 @@
+# Bar indicator for "the running system is not the one in the profile".
+#
+# Why it exists: this host boots the newest generation (systemd-boot picks it),
+# and a hibernation image can only be restored by the kernel that wrote it
+# (RESTORE_MAGIC is build-time, so a different kernel aborts with "Unrecognized
+# hibernate image header format!"). A generation switched while the laptop is
+# hibernating therefore turns the next resume into a cold boot with the session
+# lost. Nothing forced a reboot, so the only warning was the lost session.
+#
+# The widget compares the three files that make a NixOS boot (kernel, initrd,
+# modules) between /run/booted-system and /run/current-system — the same test
+# `nixos-rebuild`'s auto-upgrade uses to decide whether a reboot is due. Those
+# links are world-readable, so no root helper is needed.
+id = "local/kernel-pending"
+name = "Kernel Pending"
+version = "1.0.0"
+plugin_api = 24
+author = "local"
+description = "Shows a bar glyph while the running system is not the switched generation, i.e. a reboot would change the kernel."
+tags = ["bar", "system", "nixos", "indicator"]
+dependencies = ["readlink"]
+
+[[widget]]
+id = "pending"
+entry = "widget.luau"

@@ -64,6 +64,10 @@ end = [
   "volume",
   "brightness",
   "battery",
+  # local/kernel-pending:pending -- hidden unless a reboot would change the
+  # kernel. Placed before control-center so a pending reboot sits with the
+  # other state indicators, not next to the menus.
+  "kernel-pending",
   "control-center",
   "session",
 ]
@@ -78,6 +82,20 @@ enable_daemon = false
 # Enabling this would give every keypress two popups.
 [osd]
 enabled = false
+
+# Plugins. The only plugin is the local kernel-pending indicator (bar widget
+# local/kernel-pending:pending below). Declared here rather than left to the
+# shell's own state file for two reasons: a fresh shell would start with none
+# enabled, and auto_update = "all" would silently pull new versions of whatever
+# it found. The stock git sources stay configured; nothing is installed from
+# them.
+[plugins]
+enabled = [ "local/kernel-pending" ]
+auto_update = "none"
+
+# A local plugin is found in ~/.local/share/noctalia/plugins with no source
+# entry at all (the shell logs `loaded plugin ... (1 entries)` and needs
+# nothing else). niri.nix symlinks it there from this repo.
 
 # swaybg draws ~/.config/niri/wallpaper.png. Noctalia would draw a second
 # surface over it.
@@ -127,3 +145,9 @@ variant = "default"
 [[shell.session.actions]]
 action = "shutdown"
 variant = "destructive"
+
+# The bar entry for the widget above. Names in `end` are widget types unless a
+# [widget.<name>] entry renames them; bare `kernel-pending` would be "unknown
+# widget", so the instance is declared here with its plugin entry type.
+[widget.kernel-pending]
+type = "local/kernel-pending:pending"
