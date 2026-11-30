@@ -7,11 +7,10 @@
 # to. Every value here is secret-backed: this repository is public, and these are
 # the addresses Cloudflare is proxying.
 #
-# NOTE: this file is NOT a NixOS module — it has no `imports` target and the
-# directory intentionally has no default.nix, because the flake auto-discovers
-# every hosts/*/default.nix as a buildable system and asuna cannot build yet
-# (no hardware-configuration.nix). hosts/mail/default.nix imports this file
-# directly. Rename it to default.nix once the hardware config exists.
+# Imported by BOTH hosts/asuna/default.nix (which declares it) and
+# hosts/mail/default.nix (which publishes it). Importing it twice is harmless —
+# `modules.dns.records` is a list, so the same records are declared once per
+# host and each host publishes its own set.
 { mylib, ... }:
 
 let
@@ -32,8 +31,6 @@ in
     # Proxied, so the origin never appears in DNS. TTL 1 = "automatic", which
     # Cloudflare requires for proxied records.
     (rr ''A("meshview", host1_ipv4, CF_PROXY_ON, TTL(1))'')
-    (rr ''A("nix-cache", host1_ipv4, CF_PROXY_ON, TTL(1))'')
-    (rr ''AAAA("nix-cache", host1_ipv6, CF_PROXY_ON, TTL(1))'')
     (rr ''A("pelican", host1_ipv4, CF_PROXY_ON, TTL(1))'')
     # Not proxied: serves non-HTTP, so it needs the real address.
     (rr ''A("wing", host1_ipv4, CF_PROXY_OFF, TTL(1))'')

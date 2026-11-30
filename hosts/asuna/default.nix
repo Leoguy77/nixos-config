@@ -1,0 +1,221 @@
+# netcup RS 2000 G11 SE — asuna (formerly "host1")
+#
+# Modeled on hosts/mail/default.nix because it is the other netcup VPS running
+# the same server profile. See ./README.md for what is still missing before this
+# can build, and ./migration/README.md for the inventory being carried over.
+#
+# Differs from mail in three ways: UEFI instead of BIOS at install time, the
+# disk layout has no second ESP-only partition (see
+# profiles/disk/luks-btrfs-server.nix), and this host PUBLISHES nothing — it
+# declares records and mail pushes them, because modules.dns.push talks to one
+# zone per host.
+{
+  config,
+  lib,
+  inputs,
+  mylib,
+  myvars,
+  ...
+}:
+
+let
+  # Confirmed on the box while it still ran Debian (`ip a`, `ip route`):
+  #   eth0  inet 89.58.29.141/22
+  #         inet6 2a03:4000:63:4fc:3841:c1ff:fe0c:aeca/64
+  #         link/ether 3a:41:c1:0c:ae:ca   (altnames enp0s3/ens3)
+  #   disk  /dev/vda (virtio)
+  #
+  # The address itself is secret-backed: `host1_ipv4` in sops, injected at DNS
+  # push time on mail. hosts/asuna/dns.nix uses those variables, so the literal
+  # does not need to appear here — but systemd-networkd does need it at build
+  # time, and there is no sops decryption in the initrd. Same tradeoff mail takes:
+  # state the literal, keep the DNS record secret-backed.
+  ipv4 = "89.58.29.141";
+  ipv4Prefix = 22;
+  # Provider default route is `default via 89.58.28.1 dev eth0 onlink`. Note the
+  # /22 base is 89.58.28.0, not 89.58.29.0 — the gateway is outside this host's
+  # /24 but inside the /22, and it is `onlink`.
+  ipv4Gateway = "89.58.28.1";
+
+  # EUI-64 address derived from the NIC MAC, so it stays stable across installs.
+  ipv6 = "2a03:4000:63:4fc:3841:c1ff:fe0c:aeca";
+  ipv6Prefix = 64;
+  ipv6Gateway = "fe80::1";
+
+  # One definition, reused for stage 2 and for the initrd (the initrd needs it
+  # to bring the network up before the encrypted root is unlocked).
+  # Matching on link type instead of a name: the NIC answers to eth0, enp0s3
+  # and ens3 depending on what udev decides.
+  wan = {
+    matchConfig.Type = "ether";
+    address = [
+      "${ipv4}/${toString ipv4Prefix}"
+      "${ipv6}/${toString ipv6Prefix}"
+    ];
+    routes = [
+      {
+        Destination = "0.0.0.0/0";
+        Gateway = ipv4Gateway;
+        # The provider's own route carries `onlink`, because the gateway is not
+        # covered by the interface's prefix route.
+        GatewayOnLink = true;
+      }
+      {
+        Destination = "::/0";
+        Gateway = ipv6Gateway;
+        GatewayOnLink = true;
+      }
+    ];
+    networkConfig = {
+      DHCP = "no";
+      IPv6AcceptRA = false;
+      IPv6LinkLocalAddressGenerationMode = "eui64";
+    };
+  };
+in
+
+{
+  imports = mylib.scanPaths ../../modules/nixos ++ [
+    # The disk layout is part of the system closure: nixos-anywhere partitions
+    # with it, and `disko.devices.disk.main.device` is what
+    # `--disk main /dev/vda` overrides at install time.
+    inputs.disko.nixosModules.disko
+    ../../profiles/disk/luks-btrfs-server.nix
+    ./hardware-configuration.nix
+    # The lsinfra.de zone. Declared here, pushed from hosts/mail — this host
+    # does not run modules.dns.push, so it never talks to Cloudflare.
+    ./dns.nix
+    # Server role: composes the narrow server modules (remote LUKS unlock,
+    # key-only SSH, zram, fail2ban) into a baseline.
+    ../../profiles/server.nix
+  ];
+
+  # ── Server baseline (no desktop) ─────────────────────────────────────────
+  modules.accounts.adminKeys = [
+    # One line covers every Token2 token: the OpenPGP auth subkey. Plus the
+    # legacy 1Password key as a fallback for a machine with no card reader.
+    myvars.ssh.key
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFZ0JSHtQqJfwycHbi+qUTFO1CfmP5tiFIEWMeOpEP8l Github"
+  ];
+
+  # ── Identity ─────────────────────────────────────────────────────────────
+  networking = {
+    hostName = "asuna";
+    domain = "lsinfra.de";
+    nameservers = [
+      "9.9.9.9"
+      "149.112.112.112"
+      "2620:fe::fe"
+    ];
+  };
+
+  systemd.network.networks."10-wan" = wan;
+  boot.initrd.systemd.network.networks."10-wan" = wan;
+
+  # ── Hardware ─────────────────────────────────────────────────────────────
+  # KVM guest: nothing to import, no microcode/firmware blobs of our own.
+  hardware.enableRedistributableFirmware = lib.mkDefault false;
+
+  # ── Firewall ─────────────────────────────────────────────────────────────
+  # profiles/server.nix already opens 22/80/443. Assigning here MERGES with
+  # that — the effective set is the union. Restating 22/80/443 keeps the answer
+  # readable in one place.
+  #
+  # Ports read off the live box (`ss -tulpn`), not guessed. TCP `10011`/`10022`/
+  # `30033` and UDP `9987` are TeamSpeak: without the UDP half, voice connects
+  # and then carries no audio.
+  #
+  # Deliberately NOT opened, though they listen on the Debian box: 3000
+  # (grafana), 9090 (prometheus) and 51821 (wg-easy panel) are retired, and
+  # there they were reachable only because docker's own chain bypasses ufw. The
+  # replacements bind to the tailnet or sit behind traefik on 443.
+  modules.firewall.openPorts = [
+    22 # sshd
+    80 # traefik: ACME http-01 + redirect
+    443 # traefik
+    2022 # wings SFTP
+    10011 # teamspeak serverquery
+    10022 # teamspeak serverquery (ssh)
+    30033 # teamspeak file transfer
+  ];
+
+  # The game-port block is a RANGE, not three entries, because the panel hands
+  # out allocations from one: `Allocation::pluck("port")` returned all 35 ports
+  # 25565–25599 on 89.58.29.141, of which only three are assigned to servers
+  # today. Opening only the assigned three would work until the next server is
+  # created in the panel, which is a failure mode nobody watches for.
+  #
+  # Both protocols: wings publishes TCP and UDP for every allocation, and a
+  # server reachable only over TCP accepts the connection then carries no
+  # traffic. Keep `to` in step with the highest allocation in the panel.
+  modules.firewall.openPortRanges = [
+    {
+      from = 25565;
+      to = 25599;
+    }
+  ];
+  modules.firewall.openPortRangesUDP = [
+    {
+      from = 25565;
+      to = 25599;
+    }
+  ];
+
+  # TeamSpeak voice, the one UDP port outside the allocation block.
+  modules.firewall.openPortsUDP = [ 9987 ];
+
+  # ── Secrets ──────────────────────────────────────────────────────────────
+  # This host consumes secrets (the restic key, the storage box password, and
+  # later whatever the services need), so it MUST be a recipient in .sops.yaml.
+  # Its identity is the SSH host key, which `scripts/deploy.sh` mints on the
+  # control machine and enrols here automatically before the install.
+  modules.sops.enable = true;
+
+  # ── Operations ───────────────────────────────────────────────────────────
+  # Hourly, for the same reason as mail: one shared flake.lock, CI refreshes it
+  # on its own schedule, and GitHub's scheduler is late by hours. The run that
+  # finds a new commit does the switch; the other 23 are a cheap no-op.
+  # allowReboot = false: a reboot means unlocking the disk over the tailnet.
+  system.autoUpgrade = {
+    enable = true;
+    flake = "github:Leoguy77/nixos-config#asuna";
+    dates = "hourly";
+    persistent = true;
+    allowReboot = false;
+  };
+
+  # This box upgrades unattended, so a stale flake tarball would make it rebuild
+  # the commit it already has and report success.
+  nix.settings.tarball-ttl = 0;
+
+  # ── Backups ──────────────────────────────────────────────────────────────
+  # Target: Storage Box sub-account `u726083-sub3`, chrooted to its own home, so
+  # it cannot read or prune kirito's or mail's snapshots and deleting it revokes
+  # only this machine. `scripts/backup-asuna.sh` already writes there from the
+  # Debian install; the repository below is the same one, so the snapshots taken
+  # before the migration stay restorable from the new host.
+  #
+  # The port must live in the URL; see profiles/desktop.nix for why sftp.args
+  # cannot carry it. The bracketed hostNames form is the non-standard-port
+  # syntax ssh actually consults.
+  #
+  # `enable` stays false until two things exist that cannot be declared from
+  # here:
+  #   1. secrets/restic/asuna.sops.yaml, holding `restic_ssh_key` and
+  #      `restic_password` for sub3. modules/nixos/sops.nix points that path at
+  #      the host name, so it has to exist in git BEFORE this host can evaluate —
+  #      which is why it is not enabled today.
+  #   2. The `&asuna` age key in .sops.yaml. `scripts/deploy.sh` mints the host
+  #      key and derives it at install time; a committed placeholder would
+  #      encrypt to a key nobody holds.
+  # So: enable this, add the .sops.yaml rule, and run `sops updatekeys` on the
+  # restic file as part of the deploy. Until then the inventory lives in
+  # scripts/backup-asuna.sh (23 paths, verified by full restore).
+  #
+  # Once the services exist as modules, each declares its own paths here.
+  modules.backup.repository = "sftp://u726083-sub3@u726083.your-storagebox.de:23/restic-${config.networking.hostName}";
+  modules.backup.knownHost = {
+    hostNames = [ "[u726083.your-storagebox.de]:23" ];
+    publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIICf9svRenC/PLKIL9nk6K/pxQgoiFC41wTNvoIncOxs";
+  };
+}

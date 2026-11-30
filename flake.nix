@@ -2,15 +2,19 @@
   description = "Leon's NixOS System Configuration";
 
   # Binary cache configuration for faster builds
+  #
+  # This repo used to list `https://nix-cache.lsinfra.de/pi-packages` (attic on
+  # asuna). Those entries were removed with the cache itself: the trusted key here
+  # did not match the key attic served, so every NAR signature was rejected and
+  # nix fell back to cache.nixos.org anyway — the substituter only cost a failed
+  # request per path. pi-packages builds from its flake input, so nothing is lost.
   nixConfig = {
     extra-substituters = [
       "https://cache.nixos.org"
       "https://nix-community.cachix.org"
-      "https://nix-cache.lsinfra.de/pi-packages"
     ];
     extra-trusted-public-keys = [
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-      "pi-packages:OF+SNU2ALJB8M+cQP/RfFOuKIOMN0w4WiV8k01pvUC4="
     ];
   };
 

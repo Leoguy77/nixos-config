@@ -54,8 +54,8 @@ A wrong value here means a server you cannot reach.
 
    The whole zone is in `hosts/mail/dns.nix` + `hosts/asuna/dns.nix` and pushed
    with `PURGE`, so a record not declared there is deleted on the next rebuild.
-   The records that must not appear in this public repo (the apex, `nix-cache`,
-   `meshview`, `pelican`, `wing`) are declared with variable names —
+   The records that must not appear in this public repo (the apex, `meshview`,
+   `pelican`, `wing`) are declared with variable names —
    `host1_ipv4` / `host1_ipv6` — whose values come from sops at push time.
 
    DKIM included: the `mail._domainkey` keypair is generated once, off-repo
