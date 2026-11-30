@@ -31,6 +31,26 @@ in
         "nix-command"
         "flakes"
       ];
+      # This is what the daemon actually reads (/etc/nix/nix.conf). The
+      # equivalent block in flake.nix only applies to `nix` commands run inside
+      # a checkout and only with --accept-flake-config, so on its own it left
+      # every host substituting from cache.nixos.org alone.
+      #
+      # numtide carries the non-nixpkgs half of this tree: of 200 sampled output
+      # paths it had 122, including 61% of everything cache.nixos.org did not.
+      # Its key is published at https://cache.numtide.com/index.html.
+      # mkForce: the NixOS default is ["https://cache.nixos.org/"], which would
+      # be concatenated onto this list and leave the same cache listed twice.
+      substituters = lib.mkForce [
+        "https://cache.nixos.org"
+        "https://nix-community.cachix.org"
+        "https://cache.numtide.com"
+      ];
+      trusted-public-keys = lib.mkForce [
+        "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
+        "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+        "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
+      ];
       # Deduplicate identical store paths after every nix command. Each
       # command takes a bit longer; GC still runs on the weekly timer below.
       auto-optimise-store = true;
