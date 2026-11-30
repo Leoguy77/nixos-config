@@ -237,11 +237,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1795940014,
-        "narHash": "sha256-4b3ruDKTtkiwe87hAB37LqNFZ7850sPsMruqT4h7pFo=",
+        "lastModified": 1795997142,
+        "narHash": "sha256-U+2DALr07hhs+itn/aiafn0+7L9iFly0ts2aeYeBZ9E=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "258e063b4dc28f433c3e3a3ec490905a466513ae",
+        "rev": "d1a9bb20ecbb3f579a33ee2e11122881d6678ca9",
         "type": "github"
       },
       "original": {
@@ -324,11 +324,11 @@
     },
     "nixpkgs_3": {
       "locked": {
-        "lastModified": 1795761588,
-        "narHash": "sha256-lyvlcjA/bJySrgwKiEoIYFNkDJM6aOck6/9gGRm9He4=",
+        "lastModified": 1795911899,
+        "narHash": "sha256-OKvZpNQnLc24N/vuklyiHDYmFT4ZQRb5b3Rovh1/Hkg=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "78cc855faf4382e44b781c23bf9f456b924ef0e2",
+        "rev": "e713fda5ec9fad59317d86214b1ee646a11896ea",
         "type": "github"
       },
       "original": {
@@ -345,11 +345,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795947722,
-        "narHash": "sha256-Wo2QP5bDAdvScZXUPoYfH0D8oKLr3GyN+W4nms2eNz4=",
+        "lastModified": 1795971018,
+        "narHash": "sha256-5wGfhL2fC5QK8YvTmTKLCXYoVuRhrp1WrxrN3d2TQlA=",
         "owner": "Leoguy77",
         "repo": "pi-packages.nix",
-        "rev": "13a76b162897b42308c978e2acb5077fa6aa6832",
+        "rev": "6d4b23c0a411c54b0554c0a147ec3566d7e02f59",
         "type": "github"
       },
       "original": {
