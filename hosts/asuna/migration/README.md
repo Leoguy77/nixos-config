@@ -207,20 +207,25 @@ Checked and deliberately **not** backed up:
 - `/etc/letsencrypt/live/gameservers.aero-gaming.de` — `authenticator = manual`,
   nothing mounts it, traefik answers ACME from `acme.json`
 
-## 2d. Credentials in the home directory
+## 2c. Credentials in the home directory
 
-Two directories held secrets that existed nowhere else and were matched by no
+One directory held a secret that existed nowhere else and was matched by no
 `PATHS` entry until 2026-11-28:
 
 | Path | Contains |
 |---|---|
-| `/home/leoguy77/.ssh` | `github` (OPENSSH PRIVATE KEY, Jul 2025 — the GitHub deploy key; lose it and the repo is unreachable from the new host), `github.pub`, `authorized_keys` + two `.bak` copies, `known_hosts{,.old}` |
-| `/home/leoguy77/.config` | 48 KB total: `frank-worker/config.yaml` (holds an `api_key` for the frank service and its `server_url`), `attic/config.toml` (holds the `pi-cache` server token for `http://172.22.0.8:8080`), `nix/nix.conf`, `systemd/user/frank-worker.service`, `htop/htoprc` |
+| `/home/leoguy77/.ssh` | `github` (OPENSSH PRIVATE KEY, Jul 2025 — the GitHub deploy key; lose that and the repo is unreachable from the new host), `github.pub`, `authorized_keys` + two `.bak` copies, `known_hosts{,.old}` |
 
-Both are restored and verified: the `github` key came back byte-identical
-(md5 `65063d203ed2b37c30fde9b1ca7b05b8`) in snapshot `1c95b5c0`.
+Restored and verified: the `github` key came back byte-identical (md5
+`65063d203ed2b37c30fde9b1ca7b05b8`) in snapshot `1c95b5c0`.
 
-## 2c. Security finding: docker published ports bypass ufw
+`/home/leoguy77/.config` was captured alongside it in the same snapshot but is
+no longer in `PATHS`: it held `frank-worker/config.yaml` and its user unit (both
+`disabled`/`inactive`, the key deleted at the provider) and `attic/config.toml`
+(the retired cache's client token), leaving only `htop/htoprc` and a `nix.conf`
+whose four settings the NixOS config itself supersedes.
+
+## 2d. Security finding: docker published ports bypass ufw
 
 `ufw` is enabled and allows only 22, 53, 1883, 49164, 8080, 54651, 40000 — but
 docker writes its own `DOCKER` chain ahead of ufw, so every *published* port is

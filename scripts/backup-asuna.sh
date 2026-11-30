@@ -212,12 +212,12 @@ PATHS=(
 	/volumes/pelican_pelican-data
 	/volumes/pelican_pelican-plugins
 	/home/leoguy77/files
-	# Credentials that exist nowhere else: ~/.ssh holds the GitHub deploy key
-	# (`github`, OPENSSH PRIVATE KEY, Jul 2025) plus authorized_keys — lose that
-	# and the repo is unreachable from the new host. ~/.config is 48 KB total and
-	# carries frank-worker's api_key and attic's token.
+	# The GitHub deploy key (`github`, OPENSSH PRIVATE KEY, Jul 2025) plus
+	# authorized_keys — lose that and the repo is unreachable from the new host.
+	# ~/.config is NOT here: it held only frank-worker (disabled, inactive) and
+	# attic's client token, both retired, leaving htoprc and a nix.conf whose
+	# settings are superseded by the NixOS config itself.
 	/home/leoguy77/.ssh
-	/home/leoguy77/.config
 	/home/leoguy77/ts3bot
 	/home/leoguy77/ts3dump.sql
 	/home/leoguy77/ts3server.sqlitedb
