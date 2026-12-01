@@ -36,6 +36,21 @@ in
         below are all subdirectories of this path.
       '';
     };
+
+    config = lib.mkOption {
+      type = lib.types.nullOr lib.types.lines;
+      default = null;
+      description = ''
+        Contents of config.ini, which holds the MQTT broker password and the
+        site settings. `null` means "expect the file to already be there" —
+        correct on a host restored from backup, wrong on a fresh install, where
+        the container dies with `Config file '/etc/meshview/config.ini' not
+        found` (measured in the VM).
+
+        Set this from a sops secret on a new host and the file is written with
+        the right owner and mode before the container starts.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -53,7 +68,20 @@ in
       "d ${cfg.dataDir}/data 0750 10001 10001 -"
       "d ${cfg.dataDir}/logs 0750 10001 10001 -"
       "d ${cfg.dataDir}/backups 0750 10001 10001 -"
-    ];
+    ]
+    # The container binds this directory, so a missing file is not a missing
+    # mount — it is an application crash two seconds into startup. Optional
+    # because a restored host already has the file and would otherwise get it
+    # overwritten on every boot.
+    ++ lib.optional (cfg.config != null) "f ${cfg.dataDir}/config/config.ini 0640 10001 10001 -";
+
+    # Written by tmpfiles' `f` rule above only when cfg.config is set; the
+    # content comes from here because tmpfiles cannot expand a multi-line value.
+    systemd.services.podman-meshview.preStart = lib.mkIf (cfg.config != null) ''
+      printf '%s\n' ${lib.escapeShellArg cfg.config} > ${cfg.dataDir}/config/config.ini
+      chown 10001:10001 ${cfg.dataDir}/config/config.ini
+      chmod 0640 ${cfg.dataDir}/config/config.ini
+    '';
 
     virtualisation.oci-containers.containers.meshview = {
       inherit image;

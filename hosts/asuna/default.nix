@@ -44,10 +44,19 @@ let
 
   # One definition, reused for stage 2 and for the initrd (the initrd needs it
   # to bring the network up before the encrypted root is unlocked).
+  #
   # Matching on link type instead of a name: the NIC answers to eth0, enp0s3
-  # and ens3 depending on what udev decides.
+  # and ens3 depending on what udev decides. `Kind = "!veth"` is not decoration:
+  # podman's veth is also type `ether`, and without the exclusion networkd
+  # captures it, applies this WAN config, and the link never gets enslaved to
+  # podman0 — which then sits at NO-CARRIER and every published container port
+  # is unreachable. Measured in the VM: `networkctl status veth0` showed
+  # `Network File: /etc/systemd/network/10-wan.network`.
   wan = {
-    matchConfig.Type = "ether";
+    matchConfig = {
+      Type = "ether";
+      Kind = "!veth";
+    };
     address = [
       "${ipv4}/${toString ipv4Prefix}"
       "${ipv6}/${toString ipv6Prefix}"
