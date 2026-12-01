@@ -222,6 +222,10 @@ in
     dataDir = "/srv/meshview";
   };
 
+  # QEMU variant for testing this config locally: `nix run .#vm-asuna`.
+  # Kept out of the host's own evaluation — vmVariant only applies on demand.
+  virtualisation.vmVariant = import ./vm.nix;
+
   modules.backup.repository = "sftp://u726083-sub3@u726083.your-storagebox.de:23/restic-${config.networking.hostName}";
   modules.backup.knownHost = {
     hostNames = [ "[u726083.your-storagebox.de]:23" ];
