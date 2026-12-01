@@ -215,6 +215,13 @@ in
   # scripts/backup-asuna.sh (23 paths, verified by full restore).
   #
   # Once the services exist as modules, each declares its own paths here.
+  # Meshview. The container is declared in modules/nixos/meshview.nix; nginx
+  # points meshview.lsinfra.de at 127.0.0.1:8081 (hosts/asuna/nginx.nix).
+  modules.meshview = {
+    enable = true;
+    dataDir = "/srv/meshview";
+  };
+
   modules.backup.repository = "sftp://u726083-sub3@u726083.your-storagebox.de:23/restic-${config.networking.hostName}";
   modules.backup.knownHost = {
     hostNames = [ "[u726083.your-storagebox.de]:23" ];
