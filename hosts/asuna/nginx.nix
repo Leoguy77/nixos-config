@@ -18,6 +18,16 @@ let
   # ports are remapped host-side rather than published publicly — which is also
   # what closes the ufw bypass documented in the migration notes (docker's
   # DOCKER chain used to expose 3000/9090/51821 straight to the internet).
+  #
+  # CONTRACT: these three numbers are half of a two-way agreement. The service
+  # modules that declare the containers must publish to exactly these host
+  # ports, or every request here returns 502. Keep the comments in both places.
+  #
+  # Measured on the old box, which is why they are not all the upstream port:
+  #   panel     internal 80   -> published nothing (proxy network only), so
+  #                              8080 here is a free choice, not a rename
+  #   wing      internal 8080 -> 8082, because 8080 is already the panel's
+  #   meshview  internal 8081 -> 8081, unchanged
   panelPort = 8080;
   wingPort = 8082;
   meshviewPort = 8081;
