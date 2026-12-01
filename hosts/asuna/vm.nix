@@ -38,13 +38,13 @@
   #    is a service that is either disabled (backup, dns push) or replaced here.
   modules.sops.enable = lib.mkForce false;
 
-  # Deliberately small. This box has 15 GiB total, and the VM only needs to
-  # prove that services start and route — not to carry asuna's real workload.
-  # meshview's memory footprint is one python process reading MQTT; the 1.2 GB
-  # packets.db is on a disk image, not in RAM.
+  # asuna has 15 GiB; the VM does not need to match. 4 GiB fits this laptop with
+  # room to spare and is enough for a container runtime plus the panel, which is
+  # the heaviest service here. The 1.2 GB packets.db lives on the disk image
+  # rather than in RAM.
   # Override per run when testing something heavier:
-  #   NIX_DISK_IMAGE=./asuna.qcow2  QEMU_OPTS="-m 8192" ...
-  virtualisation.memorySize = 2048;
+  #   QEMU_OPTS="-m 8192" ./result/bin/run-asuna-vm
+  virtualisation.memorySize = 4096;
 
   # Ephemeral: the VM's writes are discarded, so a rebuild always starts from
   # the same state. Drop this to keep /var between runs when debugging.
