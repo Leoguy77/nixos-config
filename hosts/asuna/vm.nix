@@ -121,54 +121,29 @@
   #    connection errors while the web UI still serves. That is deliberate —
   #    the goal is proving the plumbing, not ingesting real mesh traffic, and
   #    no real broker credentials belong in a committed file.
-  modules.meshview.config = ''
-    [server]
-    bind = *
-    port = 8081
-    tls_cert =
-    acme_challenge =
-
-    [site]
-    domain = localhost
-    title = asuna VM test
-    message = local test instance
-    starting = /chat
-    nodes = True
-    conversations = True
-    everything = True
-    graphs = True
-    stats = True
-    net = True
-    map = True
-    top = True
-    map_top_left_lat = 55
-    map_top_left_lon = -3
-    map_bottom_right_lat = 45
-    map_bottom_right_lon = 16
-    map_interval = 3
-    firehose_interval = 3
-    weekly_net_message =
-    net_tag = #test
-
-    [mqtt]
-    server = 127.0.0.1
-    topics = ["msh/EU_868/#"]
-    port = 1883
-    username = vm-test
-    password = vm-test
-    skip_node_ids =
-    secondary_keys = []
-
-    [database]
-    connection_string = sqlite+aiosqlite:////var/lib/meshview/packets.db
-
-    [cleanup]
-    enabled = False
-    days_to_keep = 56
-    hour = 2
-    minute = 00
-    vacuum = False
-    backup_enabled = False
-    backup_dir = ./backups
-  '';
+  # 5. meshview's settings. The module generates config.ini from these, so the
+  #    VM exercises the same rendering path the real host will use.
+  #
+  #    mkForce, not a plain assignment: the host now sets its own production
+  #    values, and two equal-priority definitions of the same option are a
+  #    conflict, not an override. Only what must differ from production is
+  #    overridden; everything else (features, map bounds, cleanup schedule)
+  #    stays inherited so the VM renders the same file shape the host will.
+  #
+  #    The MQTT password comes from sops, which is disabled here — so the
+  #    placeholder stays unresolved in the file and the reader fails to
+  #    authenticate while the web UI serves. Deliberate: proving the plumbing,
+  #    not ingesting traffic, and no real credentials in a committed file.
+  modules.meshview.settings = {
+    site = {
+      domain = lib.mkForce "localhost";
+      title = lib.mkForce "asuna VM test";
+      message = lib.mkForce "local test instance";
+    };
+    mqtt = {
+      server = lib.mkForce "127.0.0.1";
+      username = lib.mkForce "vm-test";
+    };
+    cleanup.enabled = lib.mkForce false;
+  };
 }

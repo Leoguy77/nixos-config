@@ -224,11 +224,97 @@ in
   # scripts/backup-asuna.sh (23 paths, verified by full restore).
   #
   # Once the services exist as modules, each declares its own paths here.
-  # Meshview. The container is declared in modules/nixos/meshview.nix; nginx
-  # points meshview.lsinfra.de at 127.0.0.1:8081 (hosts/asuna/nginx.nix).
+  # Everything below is what the old host actually ran, transcribed from
+  # /srv/meshview/config/config.ini (6333 bytes, six sections). The module's
+  # defaults are the upstream ones, so only the differences appear here.
+  #
+  # The one thing NOT here is the MQTT password: it is a credential, and an
+  # option value ends up world-readable in /nix/store. modules/nixos/meshview.nix
+  # rewrites it into the generated file from sops at activation time.
   modules.meshview = {
     enable = true;
     dataDir = "/srv/meshview";
+
+    settings = {
+      site = {
+        title = "Mesh Hessen";
+        message = "Real time data from Hessen and beyond.";
+        starting = "/chat";
+        netTag = "#MeshHessen";
+
+        # 640 bytes of German text, one paragraph. Written literally rather than
+        # wrapped, because the app renders it as a single block and any newline
+        # here would show up on the page.
+        weeklyNetMessage = "📡 Wöchentlicher MeshHessen-Check-in. Jeden Mittwoch ab 17:00 Uhr öffnen wir das Netz für unseren regelmäßigen Check-in. Ziel ist es, kurz zu melden, dass euer Knoten noch aktiv ist und wo ihr euch gerade befindet – damit wir sehen können, wie lebendig das Mesh ist. 📝 So funktioniert's: Einfach eine kurze Nachricht im folgenden Format posten: (VOLLSTÄNDIGER NICKNAME) – (STADT) #MeshHessen ➡️ Beispiel: Lena_Wetzlar – Wetzlar #MeshHessen Das hilft uns, die Reichweite und Aktivität unseres Netzes sichtbar zu machen. Auch neue Teilnehmer:innen sind herzlich willkommen! 🏷 Hashtag für alle Beiträge: #MeshHessen";
+      };
+
+      mqtt = {
+        username = "Leo77-meshview";
+
+        # 55 shared channel keys from the old config, 52 of them distinct (three
+        # appear twice upstream). These are the AES keys for the channels the
+        # dashboard decodes; without them it can only see unencrypted traffic.
+        # Not credentials of ours — they are published in the mesh — so they are
+        # ordinary config rather than sops.
+        secondaryKeys = [
+          "Xs5BLzGD2i3UKGc3HDwSbA=="
+          "bURIRjBmcHRFWVhTd04wZ3dvTkxkTEhZMW9BNXdoTk8="
+          "s3Xfzs3qaUHGSlf3V+jqcKY0g7UPoThmskZBdKVUFSw="
+          "RNwKlktSygMSLx99vNeUCW2MP+L7HOBRmNidXlv/2ds="
+          "iVjqjpl2tYQ4wmWANAJRx0E6oHJgDjwd+/a8I568CP0="
+          "QcjOYckAZzg/jPtoviqFbwsZM7lSZWJrgBHpCKICSzA="
+          "ckxUWlZkTzJubGdzYmhaNGpGUU1abndFbXluQXR5alU="
+          "H35VoN792pOZTbmRaysIrt6lypn6ntDO3Wge5x5T2Y0="
+          "dhhtdTPWH7B4AyGFlgEcB/whuS25T9u9BhKtZvRlgLQ="
+          "MuenchensMeshtasticChA=="
+          "MuenchensMeshtasticChA=="
+          "K7tje6VSDdVeNhAP1jP3x3dvNFtWO4Ce3nPsooVCDKg="
+          "mWV8Vci7NpGwwIoPJsBVBtZ1XqIjZZkLYYEnfC7ODDw="
+          "1PG7OiApB1nwvP+rz05pgg=="
+          "+uTMEaOR7hkqaXv+DROOEd5BhvAIQY/CZ/Hr4soZcOU="
+          "6K4yNU4InO4aiIDON0dS8tiyMlMayUte4jBYi8vk71I="
+          "oPC5HfXobma9m1erTF2KB2DgU4GMl4f7e7EKWYv55Gw="
+          "lTxwXLLdEhlMNdEBg4VRw5hSsMes0QCuzFZl37ix4ik="
+          "OWfiFUeGCPZ/WsvaNxXtsMERjRC/9uZRPtKcYBZIW3A="
+          "P82xFAAbk1SpFSBc1nZV8ZDFJJfQlV96U64YZgtu5rA="
+          "+uTMEaOR7hkqaXv+DROOEd5BhvAIQY/CZ/Hr4soZcOU="
+          "kjp6baIF6IjlCzCclbazHVMscV0J7JYHMmSY4xOlVyw="
+          "J89TwXUMNj9MgwB08ekFcMKNSE4J7IS6BGVlPHCK1Qs="
+          "goo2pUQftBZ4M3g4nh52d/qqozS3JpBddhaDJN5y1cs="
+          "alfQFLHeJHXpWDsJWBNZygquYqvCYyFItig9lNXoAUU="
+          "erUcEgWkShKbD2+7cf0+QgrQTdIr7xdW+8D9RBzoUbw="
+          "07O9SaycEWZlEO9oaqaUTrchuF4llT08RzP61QFerG4="
+          "rMU1Bkc1CQvbC7XfGJyEtwf2jS5LKQGi+wArjd4FWhk="
+          "QPZHgTF24+KOZnyVe4aOUf5W9YO71Ts7mLEA6GvrRcg="
+          "ecR1T6GlRvzU6NgYQqShlJqbQpGabOwqWlBilow320A="
+          "N3kQ2+3g38NEDmmcGhkqP2qcuw1bcR96rCLndALzJVE="
+          "NI/x4d5qY3rcenE/Xmnx8xyYOQcShkz/Ps4OWuN62kA="
+          "gkuM4lq6JjEQL8fwz7KtdMnyReHN3S56IoSN7US45Yc="
+          "KoF5OXzGiMFeRlSE4zyJfw=="
+          "g9g2dAmThWocoFsk2c15rFLgeXEWiQN6Y8CUhWHBP8c="
+          "HZEg+rIFI0dB4p+2/AOI+HChJxPA16L1OQE1TIHXCOQ="
+          "znsDnTiJi/0hWHERB0O3rct0kY33Eky2ekg9s5SjF2A="
+          "f7aZgDqroCeXJEOZYjea9PZKV2/pTS2f10DRTYhNkCg="
+          "eNEBivF0EjdAm8qR+q3IsA=="
+          "K1lT9II+TfhKDOjyShfFnkwr7z3a7KCWue0ysVMpFUQ="
+          "XIJdHt2oah2QzCeIhAcDH38u3aJqTfoldr5HdOyGwI8="
+          "nXxyBG2sOh/xbptdwDPapKSCREdUy1/go1uMcArvC6k="
+          "DasPasswortHierIstNurA=="
+          "ECiwyPlk2U5YI5WEaXBBQvrJsucKciJMoeVDRVwjXuk="
+          "g9g2dAmThWocoFsk2c15rFLgeXEWiQN6Y8CUhWHBP8c="
+          "g2ee106fBsV0BCOrt/485djFYhqt0bU6+PXcOCefoxo="
+          "fvby8qh62c5vv/jo3NP7LFC3aNPVvyFqTVvdeW/eYPQ="
+          "J2MXe4SCsRDt+YBnKRdjdD7p19yw9lUopXuwT9584HQ="
+          "+arWZkWlqENeaskjlAi8EFjyxWcixECuNaMSrWR2KXY="
+          "tWB156kebS+4cwaz5K1Y7EO8G6fbRVujXnhG8KhoUo0="
+          "dkdVTmExUEp2WWZqbmNzWUxRZG9saUduUTF0UjQ0TWU="
+          "U5sOsXjBmEqYegFJxAHo93Qoc+oeb7iOpRI/7nLqeCk="
+          "dDVDu7dVSHKV3wqfKgp6iiet2zcH0fIZ5cki1ZOMATQ="
+          "xwK/qhEqbW25+jeb1L/uZRH8Uef7KdrRRarrwlS8A0o="
+          "LeLnIckl5ujUpqmFYQPpOcD/yvZruWsJWrBSwNnttqE="
+        ];
+      };
+    };
   };
 
   # QEMU variant for testing this config locally: `nix run .#vm-asuna`.
