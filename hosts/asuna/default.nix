@@ -85,6 +85,8 @@ in
     # The lsinfra.de zone. Declared here, pushed from hosts/mail — this host
     # does not run modules.dns.push, so it never talks to Cloudflare.
     ./dns.nix
+    # Reverse proxy. Replaces traefik + docker labels; see the header there.
+    ./nginx.nix
     # Server role: composes the narrow server modules (remote LUKS unlock,
     # key-only SSH, zram, fail2ban) into a baseline.
     ../../profiles/server.nix
