@@ -58,8 +58,19 @@
     criticalPowerAction = "PowerOff";
   };
 
-  # Force real S3 (deep) suspend instead of s2idle (Modern Standby)
-  boot.kernelParams = [ "mem_sleep_default=deep" ];
+  # Force real S3 (deep) suspend instead of s2idle (Modern Standby).
+  #
+  # pm_debug_messages is a temporary probe, not a setting. Suspend has hung
+  # between "PM: suspend entry (deep)" and "Filesystems sync" on 3 of 16
+  # attempts, and nothing is logged in that window because the hang IS the
+  # journal flush: nothing between those two lines but ksys_sync()
+  # (kernel/power/suspend.c), which is what would write journald's buffer out.
+  # With this on, the last PM line in the journal names the stage that wedged.
+  # Remove once the cause is known.
+  boot.kernelParams = [
+    "mem_sleep_default=deep"
+    "pm_debug_messages"
+  ];
 
   # Hibernation NEEDS this kernel. On 6.18.63 every `systemctl hibernate`
   # aborted inside copy_data_pages(): it logged "Creating image:" and "Need to
@@ -203,11 +214,27 @@
   environment.etc."systemd/system-sleep/touchpad-hibernate".source =
     pkgs.writeShellScript "touchpad-hibernate" ''
       # Only hibernation leaves the bus wedged; leave suspend alone.
+      #
+      # This gate does NOT mean "the operation was hibernation". It means "the
+      # touchpad is missing", which is the actual symptom. suspend-then-hibernate
+      # reports that same main operation on its FIRST (plain S3) leg, so the old
+      # operation-name gate fired on every lid-close resume: 14 times in one
+      # 8-suspend boot. Remove+rescan there is not only unnecessary, it is what
+      # logs "sysfs: cannot create duplicate filename '/kernel/software_nodes/
+      # node1/i2c-1'" -- the rescan re-registers a software node the remove left
+      # behind. Probing for the device instead of trusting the operation name
+      # makes the hook a no-op on a healthy resume, which is what the comment
+      # above always claimed it was.
       case "$2" in
         hibernate | suspend-then-hibernate) ;;
         *) exit 0 ;;
       esac
       [ "$1" = "post" ] || exit 0
+
+      # The i2c client is what a wedged bus loses. Its HID child
+      # (0018:0488:121F.NNNN) is the touchpad proper and only exists after the
+      # bus came back, so probe for the child, not the adapter.
+      compgen -G '/sys/bus/i2c/devices/i2c-DELL09A0:00/0018:0488:121F.*' >/dev/null && exit 0
 
       # Wait for the restored system to settle before poking the controller.
       ${pkgs.coreutils}/bin/sleep 1
