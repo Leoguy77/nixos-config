@@ -63,18 +63,32 @@ for cmd in mkpasswd sops python3; do
 	}
 done
 
-# Compare a password against a $6$ hash without leaking either on the command
+# Compare a password against a stored hash without leaking either on the command
 # line, using the same tool that produced it: mkpasswd -S reuses the stored
 # salt. (openssl passwd -6 did the same job but is not on this host's PATH, and
 # a missing tool must not look like a wrong password.)
+#
+# Both schemes are accepted so an existing $6$ hash still verifies before it is
+# rotated: yescrypt ($y$) is what this script now writes, sha-512 ($6$) is what
+# it used to write. For $y$ the salt argument is the whole "setting" up to the
+# last `$` ($y$j9T$salt), not just the salt field.
 check() {
-	local hash=$1 pass=$2 salt
-	salt=$(printf '%s' "$hash" | sed -n 's/^\$6\$\([^$]*\)\$.*/\1/p')
-	if [[ -z $salt ]]; then
-		echo "not a sha-512 crypt hash (\$6\$...): ${hash:0:20}..." >&2
+	local hash=$1 pass=$2 salt method
+	case $hash in
+	\$y\$*)
+		method=yescrypt
+		salt=${hash%\$*}
+		;;
+	\$6\$*)
+		method=sha-512
+		salt=$(printf '%s' "$hash" | cut -d'$' -f3)
+		;;
+	*)
+		echo "not a yescrypt (\$y\$) or sha-512 (\$6\$) hash: ${hash:0:20}..." >&2
 		return 1
-	fi
-	[[ $(printf '%s\n' "$pass" | mkpasswd -m sha-512 -S "$salt" -s | tr -d '\n') == "$hash" ]]
+		;;
+	esac
+	[[ $(printf '%s\n' "$pass" | mkpasswd -m "$method" -S "$salt" -s | tr -d '\n') == "$hash" ]]
 }
 
 if [[ $mode == verify ]]; then
@@ -106,7 +120,12 @@ if [[ $p1 != "$p2" ]]; then
 fi
 
 # -s reads the password from stdin, so it never appears in argv.
-hash=$(printf '%s\n' "$p1" | mkpasswd -m sha-512 -s | tr -d '\n')
+# yescrypt, not sha-512: a $6$ hash is 5000 rounds of fast SHA-512, which a GPU
+# eats at millions/sec. The repo is public, so the hash is public too.
+# yescrypt is also the one scheme both consumers accept here — /etc/shadow via
+# libxcrypt and Dovecot via its {CRYPT} passdb scheme (verified; argon2id is
+# rejected by shadow without a bare prefix and by Dovecot without {ARGON2ID}).
+hash=$(printf '%s\n' "$p1" | mkpasswd -m yescrypt -s | tr -d '\n')
 unset p1 p2
 
 if [[ $mode == dry-run ]]; then
