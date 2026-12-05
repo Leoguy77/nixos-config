@@ -47,7 +47,20 @@ in
     # ZLE then cannot resolve `kbs`, so Backspace arrives as a literal space and
     # nothing is ever deleted. Terminfo only, not kitty — a server has no
     # business pulling a GUI stack.
-    environment.systemPackages = [ pkgs.kitty.terminfo ];
+    #
+    # Compiled here from kitty's own source rather than via `pkgs.kitty.terminfo`:
+    # that output is a split of the kitty derivation, so getting it means building
+    # the whole GUI (Rust, GL, fonts) — and on a host using `nixpkgs-small` it is
+    # not on cache.nixos.org at all, because -small only builds a curated set that
+    # kitty is not part of. `tic` on kitty's checked-in terminfo file produces a
+    # byte-identical entry, so this gives the same result from a text file.
+    environment.systemPackages = [
+      (pkgs.runCommand "xterm-kitty-terminfo" { nativeBuildInputs = [ pkgs.ncurses ]; } ''
+        mkdir -p $out/share
+        TERMINFO=$out/share/terminfo tic -x -o $out/share/terminfo \
+          ${pkgs.kitty.src}/terminfo/kitty.terminfo
+      '')
+    ];
 
     # zsh runs zsh-newuser-install on login when none of .zshenv, .zprofile,
     # .zshrc, .zlogin exists in $HOME. Declarative users never get those files,
