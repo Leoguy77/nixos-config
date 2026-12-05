@@ -100,9 +100,29 @@ in
       #     /etc/ssh/authorized_keys.d/root.
       # Exposure is bounded by modules.initrdTailscale below: tailnet address
       # only, port 2222, tag:fde-unlock. Never public.
-      extraConfig = "PermitRootLogin yes";
+      #
+      # Banner, not a shell wrapper: `boot.initrd.systemd.users.root.shell` would
+      # be the cleaner place to print the unlock command, but initrd emergency
+      # access is off (`boot.initrd.systemd.emergencyAccess = false` by default),
+      # so this SSH session is the only debug shell there is. A wrapper that can
+      # be exited into nothing loses that; a banner costs nothing and is the
+      # first thing either ssh or the console shows.
+      extraConfig = ''
+        PermitRootLogin yes
+        Banner /etc/issue
+      '';
       inherit (cfg) authorizedKeys;
     };
+
+    # Printed by sshd (Banner above) on login. Keep the command on one line: it
+    # is read under stress, on a host that is not booting. Nothing reads this at
+    # the provider console — the initrd has no agetty — so the VNC path still
+    # needs the command from this file, not from a prompt.
+    boot.initrd.systemd.contents."/etc/issue".text = ''
+      LUKS unlock: systemd-tty-ask-password-agent --watch
+      Status:      ls /dev/mapper/   (cryptroot present = already unlocked)
+
+    '';
 
     modules.initrdTailscale = {
       enable = lib.mkDefault cfg.initrdSsh;
