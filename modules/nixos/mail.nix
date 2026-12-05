@@ -698,6 +698,23 @@ in
       "session.use_strict_mode" = "1";
     };
 
+    # ── Resource cap ───────────────────────────────────────────────────────
+    # The pool defaults (75 children) are sized for a web host, not this one:
+    # 75 x the 128M memory_limit is 9.6 GiB addressable on a 955 MiB box. The
+    # kernel then picks the OOM victims from whatever is resident, which is how
+    # a rebuild once took out kresd and php-fpm together.
+    #
+    # 4 children covers a mailbox a person reads; the slice cap is the backstop
+    # that holds even if a child ignores memory_limit (extension, opcache chunk).
+    # swap on this host (2 GiB file + zram) is headroom for the kernel, not a
+    # budget for workers.
+    services.phpfpm.pools.roundcube.settings = {
+      "pm.max_children" = 4;
+      "pm.max_spare_servers" = 2;
+      "pm.start_servers" = 2;
+    };
+    systemd.slices.system-phpfpm.sliceConfig.MemoryMax = "512M";
+
     # ── DKIM key ───────────────────────────────────────────────────────────
     # rspamd reads this directly (the path is what mailserver.dkim...keyFile
     # above points at), so the file must belong to rspamd, not root: sops-nix
