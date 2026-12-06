@@ -135,6 +135,8 @@ in
     home.file.".pi/agent/settings.json".text = lib.mkIf cfg.extensions (
       builtins.toJSON {
         lastChangelogVersion = "1.4.0";
+        defaultProvider = "kisski";
+        defaultModel = "deepseek-v4.1-flash-1017";
         # Retry backoff: the providers (KISSKI/IONOS via bili) rate-limit with a
         # 10s sliding window (2 req/10s) and put "Retry after N seconds" in the
         # body. Pi 1.4.0's agent-level retry is pure exponential backoff and does
