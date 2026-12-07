@@ -96,6 +96,8 @@ in
     ./dns.nix
     # Reverse proxy. Replaces traefik + docker labels; see the header there.
     ./nginx.nix
+    # Pelican panel + wings on podman. Upstream services, not containers.
+    ./pelican.nix
     # Server role: composes the narrow server modules (remote LUKS unlock,
     # key-only SSH, zram, fail2ban) into a baseline.
     ../../profiles/server.nix
@@ -320,6 +322,16 @@ in
   # QEMU variant for testing this config locally: `nix run .#vm-asuna`.
   # Kept out of the host's own evaluation — vmVariant only applies on demand.
   virtualisation.vmVariant = import ./vm.nix;
+
+  # ── Services ─────────────────────────────────────────────────────────────
+  modules.pelican = {
+    enable = true;
+    domain = "pelican.lsinfra.de";
+    wingsDomain = "wing.lsinfra.de";
+    # Matches the panel's node row; the restored daemon_config and every
+    # server record reference it.
+    wingsUuid = "0d3f8ad0-c08b-4d87-87b7-931051a82411";
+  };
 
   modules.backup.repository = "sftp://u726083-sub3@u726083.your-storagebox.de:23/restic-${config.networking.hostName}";
   modules.backup.knownHost = {

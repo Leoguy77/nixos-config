@@ -12,7 +12,7 @@
 #   * `meshview.aero-gaming.de` is in a zone this repo does not publish (see
 #     hosts/asuna/migration/README.md §6). HTTP-01 does not care who publishes
 #     the zone, only that the record resolves to this box — which it does.
-{ myvars, ... }:
+{ config, myvars, ... }:
 let
   # Every backend listens on loopback. nginx owns :80 and :443, so container
   # ports are remapped host-side rather than published publicly — which is also
@@ -24,13 +24,16 @@ let
   # ports, or every request here returns 502. Keep the comments in both places.
   #
   # Measured on the old box, which is why they are not all the upstream port:
-  #   panel     internal 80   -> published nothing (proxy network only), so
-  #                              8080 here is a free choice, not a rename
-  #   wing      internal 8080 -> 8082, because 8080 is already the panel's
+  #   wing      internal 8080 -> 8082, because 8080 is the panel's
   #   meshview  internal 8081 -> 8081, unchanged
-  panelPort = 8080;
+  #
+  # The panel is NOT in this list any more. It is no longer a container on a
+  # TCP port: `services.pelican-panel` with `webserver = "none"` serves PHP
+  # through php-fpm's unix socket, so its vhost uses fastcgi below.
   wingPort = 8082;
   meshviewPort = 8081;
+  fpmSocket = "/run/phpfpm/pelican.sock";
+  panelRoot = "/var/lib/pelican-panel/www/public";
 
   # Lifted from modules/nixos/mail.nix so both vhost sets send the same headers.
   secHeaders = ''
@@ -55,11 +58,25 @@ in
 
     virtualHosts = {
       # Pelican panel. Replaces the `pelican-secure` router.
+      #
+      # fastcgi, not proxyPass: the panel module hands PHP to php-fpm on a unix
+      # socket and runs no web server of its own. A proxyPass here would be
+      # 502 on every request.
       "pelican.lsinfra.de" = {
         enableACME = true;
         forceSSL = true;
         extraConfig = secHeaders;
-        locations."/".proxyPass = "http://127.0.0.1:${toString panelPort}";
+        root = panelRoot;
+        locations."/" = {
+          index = "index.php";
+          tryFiles = "$uri $uri/ /index.php?$query_string";
+        };
+        locations."~ \\.php$".extraConfig = ''
+          include ${config.services.nginx.package}/conf/fastcgi_params;
+          fastcgi_pass unix:${fpmSocket};
+          fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        '';
+        locations."~ /\\.ht".extraConfig = "deny all;";
       };
 
       # Wings. The panel's node row is `wing.lsinfra.de` port 443, so it reaches
