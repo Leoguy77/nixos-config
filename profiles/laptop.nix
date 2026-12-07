@@ -60,17 +60,25 @@
 
   # Force real S3 (deep) suspend instead of s2idle (Modern Standby).
   #
-  # pm_debug_messages is a temporary probe, not a setting. Suspend has hung
-  # between "PM: suspend entry (deep)" and "Filesystems sync" on 3 of 16
-  # attempts, and nothing is logged in that window because the hang IS the
-  # journal flush: nothing between those two lines but ksys_sync()
-  # (kernel/power/suspend.c), which is what would write journald's buffer out.
-  # With this on, the last PM line in the journal names the stage that wedged.
-  # Remove once the cause is known.
-  boot.kernelParams = [
-    "mem_sleep_default=deep"
-    "pm_debug_messages"
-  ];
+  # pm_debug_messages was a probe and is gone: it cannot print in the window
+  # that matters. pm_pr_dbg is gated on pm_debug_messages_should_print(),
+  # which is `pm_debug_messages_on && pm_sleep_transition_in_progress()`, and
+  # pm_sleep_transition_in_progress() reads pm_suspend_target_state -- which
+  # is only assigned at kernel/power/suspend.c:516, inside
+  # suspend_devices_and_enter(). The sync runs earlier, at :604, so during that
+  # window the state is still PM_SUSPEND_ON and every pm_pr_dbg is suppressed.
+  #
+  # What 122 pm_test rounds (60 at "devices", 60 at "platform") did establish:
+  # everything from suspend.c:604 down to :449 is healthy -- the filesystem
+  # sync, the userspace freeze, dpm_suspend_start/late/noirq, and every
+  # driver's suspend callback. A hang rate of 3-in-16 there has probability
+  # ~1e-11 of producing zero hangs in 122 tries, so that whole region is
+  # exonerated. What is left is :458 pm_sleep_disable_secondary_cpus, :461
+  # arch_suspend_disable_irqs, :464 syscore_suspend, and :474
+  # suspend_ops->enter -- the ACPI S3 write itself. pm_test cannot isolate
+  # those: "core" stops after CPUs are offlined and IRQs are off, which is
+  # exactly the state the hang leaves the machine in.
+  boot.kernelParams = [ "mem_sleep_default=deep" ];
 
   # Hibernation NEEDS this kernel. On 6.18.63 every `systemctl hibernate`
   # aborted inside copy_data_pages(): it logged "Creating image:" and "Need to
