@@ -104,4 +104,12 @@ dmarc target="leoguy77@91.132.147.216" folder="/var/vmail/lsinfra.de/leon/mail/.
     set -euo pipefail
     # sudo: /var/vmail is 0700 virtualMail. The account is in wheel with
     # passwordless sudo, so this needs no prompt.
+    #
+    # just takes positional arguments only: `just dmarc user@host`. A `target=x`
+    # argument is not bound to the parameter — it lands in the hostname, and ssh
+    # then fails with "Permission denied (publickey)", which looks like a broken
+    # key instead of a typo. Nothing valid here contains '=', so catch it.
+    case {{target}} in
+      *=*) echo "dmarc: pass args positionally: just dmarc [target] [folder]" >&2; exit 2 ;;
+    esac
     ssh {{target}} "sudo nix shell nixpkgs#python3 -c python3 - {{folder}}" < scripts/dmarc-report.py

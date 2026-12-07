@@ -646,20 +646,30 @@ in
     # picks up the right unit without per-jail wiring. Verified against this
     # box's own logs before enabling: 4/880 dovecot lines and 24/3682 postfix
     # lines matched, i.e. the auth-failure lines and not the delivery chatter.
+    #
+    # findtime is 6h, not 30m, because the measured attacks are persistent and
+    # spread thin, not bursty. Over 941 postfix SASL failures (31 IPs) and 714
+    # dovecot IMAP failures (61 IPs), almost no source reaches 5 tries inside
+    # 30m: the busiest did 123 attempts but only 5 within any half hour. A 30m
+    # window therefore banned 6/31 and 2/61 respectively. Widening to 6h with
+    # the same maxretry catches 19/31 and 46/61 — time is the lever here, not a
+    # lower threshold (maxretry=3 at 1h catches less: 21/31 and 35/61).
+    #
+    # Do NOT shorten this back toward sshd's 10m. SSH brute force is one host
+    # hammering fast; mail brute force is a botnet probing slowly to stay under
+    # per-window thresholds, which is exactly what a short window rewards.
     services.fail2ban.jails = {
       dovecot.settings = {
         enabled = true;
         backend = "systemd";
-        # Brute force is slow per-connection (TLS handshake each time), so a
-        # wider window than sshd's catches the ones that stay under 5 tries.
-        findtime = "30m";
+        findtime = "6h";
         maxretry = 5;
         bantime = "1h";
       };
       postfix.settings = {
         enabled = true;
         backend = "systemd";
-        findtime = "30m";
+        findtime = "6h";
         maxretry = 5;
         bantime = "1h";
         # Stock `mode=more` only matches the RCPT rejections. `extra` adds the
