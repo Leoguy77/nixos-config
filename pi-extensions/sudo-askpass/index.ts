@@ -1,22 +1,30 @@
 /**
- * sudo-askpass — permission-gated sudo for the pi agent.
+ * sudo-askpass — permission-gated privileged commands for the pi agent.
  *
  * Replaces pi-archimedes-sudo. Design goals:
  *
- * 1. The agent NEVER sees, receives, or stores the sudo password. It is
+ * 1. The agent NEVER sees, receives, or stores a sudo password. It is
  *    entered by the user in a KDE Plasma dialog (kdialog) launched by sudo
  *    itself via SUDO_ASKPASS + `sudo -A` — the password travels directly
  *    from the dialog to sudo and never enters the pi/agent process, argv,
  *    env, context, or logs.
- * 2. Every privileged command is confirmed by the user FIRST, showing the
- *    exact command and the agent-supplied reason. Without explicit approval
- *    nothing runs and no password dialog appears.
- * 3. A tool_call guard blocks the built-in `bash` tool from running `sudo`
- *    or `sudo -S`/`sudo -A` directly, so the agent cannot sidestep this
- *    flow or reach a shell that gets the password.
+ * 2. Every command that touches sudo is confirmed by the user FIRST,
+ *    showing the exact command and the agent-supplied reason. Without
+ *    explicit approval nothing runs and no password dialog appears.
+ * 3. The command is executed AS-IS through `bash -c` with SUDO_ASKPASS set
+ *    in the environment. Quotes, pipes and redirects behave exactly as
+ *    they would in a real shell, which makes remote sudo work naturally:
+ *    `ssh host 'sudo -n fail2ban-client status sshd'` runs verbatim over
+ *    ssh instead of being mangled into sudo's argv. A leading local
+ *    `sudo` gets `-A` injected so the GUI askpass is used instead of a
+ *    dead tty prompt.
+ * 4. A tool_call guard blocks the built-in `bash` tool from running ANY
+ *    command containing `sudo` (as a word, anywhere — including inside
+ *    quotes on a remote server). All such commands must go through this
+ *    tool, so every sudo-flavored path crosses the approval dialog.
  *
  * Password security is enforced by construction: we never read or write a
- * password; we only pass `-A` and let sudo call SUDO_ASKPASS (kdialog).
+ * password; we only set SUDO_ASKPASS and let sudo call the helper.
  */
 
 import { spawn } from "node:child_process";
@@ -29,7 +37,7 @@ import { Type, type Static } from "typebox";
 const SudoAskpassParamsSchema = Type.Object({
 	command: Type.String({
 		description:
-			"Exact command and arguments to run with elevated privileges, e.g. \"apt install ripgrep\". Do NOT include a leading 'sudo'. Passed directly to sudo's argv — no shell: avoid pipes, redirects, &&, env assignments; pass args space-separated.",
+			"Full shell command to run, executed as-is via `bash -c` with SUDO_ASKPASS set. Include `sudo` in the command where root or remote privileges are needed: `sudo nixos-rebuild switch` (local root) or `ssh host 'sudo -n cmd'` (remote). Quotes, pipes and redirects work normally.",
 	}),
 	reason: Type.String({
 		description:
@@ -47,73 +55,6 @@ function resolveAskpass(): string | null {
 	return fallback;
 }
 
-// ── Minimal POSIX-ish word splitter (no shell) ──────────────────────────
-// Handles single quotes (literal), double quotes (\" and \\ escapes), and
-// backslash escapes outside quotes. No pipes/redirects/&&/env are
-// interpreted — they pass through literally, so sudo never runs a shell.
-function splitCommandIntoArgv(command: string): string[] {
-	const args: string[] = [];
-	let current = "";
-	let hasWord = false;
-	let i = 0;
-	const appendWord = () => {
-		args.push(current);
-		current = "";
-		hasWord = false;
-	};
-	while (i < command.length) {
-		const ch = command[i];
-		if (ch === "'") {
-			i++;
-			while (i < command.length) {
-				const inner = command[i];
-				if (inner === "'") {
-					i++;
-					break;
-				}
-				current += inner;
-				i++;
-			}
-			hasWord = true;
-		} else if (ch === '"') {
-			i++;
-			while (i < command.length) {
-				const inner = command[i];
-				if (inner === "\\" && (command[i + 1] === '"' || command[i + 1] === "\\")) {
-					current += command[i + 1];
-					i += 2;
-					continue;
-				}
-				if (inner === '"') {
-					i++;
-					break;
-				}
-				current += inner;
-				i++;
-			}
-			hasWord = true;
-		} else if (ch === "\\") {
-			if (i + 1 < command.length) {
-				current += command[i + 1];
-				i += 2;
-			} else {
-				current += ch;
-				i++;
-			}
-			hasWord = true;
-		} else if (/\s/.test(ch)) {
-			if (hasWord) appendWord();
-			i++;
-		} else {
-			current += ch;
-			hasWord = true;
-			i++;
-		}
-	}
-	if (hasWord) appendWord();
-	return args;
-}
-
 // ── The tool ─────────────────────────────────────────────────────────────
 
 function createSudoAskpassTool(): ToolDefinition<typeof SudoAskpassParamsSchema> {
@@ -121,12 +62,12 @@ function createSudoAskpassTool(): ToolDefinition<typeof SudoAskpassParamsSchema>
 		name: "sudo_askpass",
 		label: "Sudo (askpass)",
 		description:
-			"Run a command with elevated (root) privileges after the user approves it. Shows the command and your reason for approval; the sudo password is entered by the user in a GUI dialog and is NEVER visible to the agent. Use ONLY when elevation is required.",
-		promptSnippet: "Run a command as root with explicit user approval.",
+			"Run a privileged command after the user approves it — local root commands (`sudo …`) and remote ones (`ssh host 'sudo …'`). The command is executed as-is via `bash -c` with SUDO_ASKPASS set, so quotes/pipes work and any sudo password prompt is answered in a GUI dialog the agent never sees. The bash tool refuses any command containing sudo; route all of them here.",
+		promptSnippet: "Run a sudo/root or remote-privileged command with explicit user approval.",
 		promptGuidelines: [
-			"When a task requires elevated privileges, use sudo_askpass with a clear reason rather than trying to invoke sudo directly.",
+			"Any command that contains `sudo` — local or inside quotes on a remote server — must go through sudo_askpass; the bash tool blocks it.",
 			"The sudo_askpass tool shows the user the exact command and your stated reason and requires their approval before anything runs.",
-			"The password is never passed through the agent; the user enters it in a GUI dialog.",
+			"Passwords are never passed through the agent; the user enters them in a GUI dialog via SUDO_ASKPASS.",
 		],
 
 		parameters: SudoAskpassParamsSchema,
@@ -135,10 +76,14 @@ function createSudoAskpassTool(): ToolDefinition<typeof SudoAskpassParamsSchema>
 			// ctx is the 5th arg; pull it from the tuple
 			const ctx = _rest[_rest.length - 1] as ExtensionContext;
 			const { command, reason } = params;
-			const argv = splitCommandIntoArgv(command);
-			if (argv.length === 0) {
+			const trimmed = command.trim();
+			if (trimmed.length === 0) {
 				return { content: [{ type: "text", text: "Empty command." }], details: { command, approved: false } };
 			}
+			// A leading local `sudo` needs -A: without it sudo tries a tty prompt
+			// and stdio is piped, so it would just fail. Remote sudo (inside ssh
+			// quotes) is left untouched — those servers use NOPASSWD.
+			const exec = /^sudo(?!\s+-A)(\s|$)/.test(trimmed) ? trimmed.replace(/^sudo/, "sudo -A") : trimmed;
 
 			// 1. Require interactive UI for approval.
 			if (!ctx.hasUI || ctx.mode !== "tui") {
@@ -157,7 +102,7 @@ function createSudoAskpassTool(): ToolDefinition<typeof SudoAskpassParamsSchema>
 			const message = [
 				"This will run with elevated privileges:",
 				"",
-				`  $ ${command}`,
+				`  $ ${exec}`,
 				"",
 				`  Reason: ${reason}`,
 				"",
@@ -180,9 +125,10 @@ function createSudoAskpassTool(): ToolDefinition<typeof SudoAskpassParamsSchema>
 				return { content: [{ type: "text", text: `Askpass helper not found at ${askpass}. Is kdialog installed?` }], details: { command, approved: true } };
 			}
 
-			// 4. Run `sudo -A <argv>`: sudo invokes askpass (kdialog) for the
-			//    password itself. We never see or handle the password.
-			const result = await runSudoArgs(argv, askpass, signal);
+			// 4. Run the command as-is through bash -c with SUDO_ASKPASS set.
+			//    sudo (local) invokes askpass (kdialog) for the password itself;
+			//    remote sudo rides through ssh verbatim. We never see passwords.
+			const result = await runShellAsIs(exec, askpass, signal);
 			return {
 				content: [
 					{
@@ -207,11 +153,11 @@ interface SudoResult {
 	error?: string;
 }
 
-function runSudoArgs(argv: string[], askpass: string, signal?: AbortSignal): Promise<SudoResult> {
+function runShellAsIs(command: string, askpass: string, signal?: AbortSignal): Promise<SudoResult> {
 	return new Promise((resolve) => {
 		let stdout = "";
 		let stderr = "";
-		const child = spawn("sudo", ["-A", "--", ...argv], {
+		const child = spawn("bash", ["-c", command], {
 			env: { ...process.env, SUDO_ASKPASS: askpass },
 			stdio: ["ignore", "pipe", "pipe"],
 		});
@@ -227,9 +173,13 @@ function runSudoArgs(argv: string[], askpass: string, signal?: AbortSignal): Pro
 }
 
 // ── Bash guard: block raw sudo in the built-in bash tool ────────────────
+// Strict by design: ANY occurrence of the word sudo — first word, after a
+// pipe, or inside quotes destined for a remote server — must cross the
+// approval dialog above. False positives ("man sudo", grep on the word)
+// are cheap; a missed sudo path is not.
 
 function looksLikeSudo(command: string): boolean {
-	return /(^|[\s|;&])sudo(\s+(?:-[A-Za-z]+)?)?(\s|$)/i.test(command);
+	return /\bsudo\b/i.test(command);
 }
 
 // ── Registration ──────────────────────────────────────────────────────────
@@ -248,7 +198,7 @@ export default function (pi: ExtensionAPI): void {
 			return {
 				block: true,
 				reason:
-					"Direct `sudo` in the bash tool is blocked. Use the sudo_askpass tool instead, which prompts you for approval and requests the password via a GUI dialog.",
+					"Commands containing `sudo` are blocked in the bash tool — including inside quotes for a remote server. Use the sudo_askpass tool with the command as-is; it asks for approval and runs it verbatim with SUDO_ASKPASS set.",
 			};
 		}
 		return undefined;
