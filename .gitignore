@@ -27,3 +27,8 @@ hosts/*/secrets/
 # OS
 .DS_Store
 Thumbs.db
+
+# git-hooks.nix generates this symlink into /nix/store on every shell
+# entry; tracking it made each regeneration a dirty file that prek then
+# refused to run against. Upstream says ignore it.
+/.pre-commit-config.yaml
