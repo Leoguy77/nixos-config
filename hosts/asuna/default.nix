@@ -111,6 +111,13 @@ in
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFZ0JSHtQqJfwycHbi+qUTFO1CfmP5tiFIEWMeOpEP8l Github"
   ];
 
+  # ── Local packages ────────────────
+  # This repo's own packages (overlays/default.nix): jts3servermod has no
+  # nixpkgs entry, so no module could reach it otherwise. NixOS applies these
+  # AFTER the overlays baked into `nixpkgs.pkgs`, which profiles/server.nix
+  # sets — so the server profile keeps nixpkgs-small and still gets them.
+  nixpkgs.overlays = import ../../overlays;
+
   # ── Identity ─────────────────────────────────────────────────────────────
   networking = {
     hostName = "asuna";
@@ -337,6 +344,16 @@ in
   # itself, along with meshview's and pelican's.
   modules.teamspeak.enable = true;
 
+  # TeamSpeak bot. Points at the voice server over loopback: on the Debian host
+  # it used the compose service name (`ts3_server_address = teamspeak`), which
+  # only resolves inside that docker network. That address lives in the restored
+  # config, so it is a one-line edit after the first restore, not an option.
+  # The query ports stay open (10011/10022) — the interface is used with YaTQA.
+  modules.jts3servermod = {
+    enable = true;
+    dataDir = "/srv/jts3servermod";
+  };
+
   # ── Backup ───────────────────────────────────────────────────────────────
   # Only what no module owns. Every service that holds state adds its own path
   # (pelican, meshview, teamspeak, tailscale), so this list is the leftovers
@@ -353,7 +370,6 @@ in
     "/home/leoguy77/ts3bot"
     "/home/leoguy77/ts3dump.sql"
     "/home/leoguy77/ts3server.sqlitedb"
-    "/srv/jts3servermod"
     "/srv/pelican-standby"
     "/srv/torvox-brand"
   ];

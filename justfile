@@ -90,6 +90,10 @@ secrets:
 updatekeys:
     sops updatekeys --yes secrets/secrets.sops.yaml
 
+# Bump pkgs/jts3servermod to the vendor's current release and prove it builds.
+update-jts3:
+    scripts/update-jts3servermod.sh
+
 # Format the tree.
 fmt:
     nix fmt
