@@ -130,9 +130,14 @@ in
         "*" = {
           AddKeysToAgent = "no";
           Compression = "no";
-          ControlMaster = "no";
+          # The one credential is a PGP-card auth subkey (below), so EVERY
+          # connection needs a physical touch. Without multiplexing, a session
+          # of five git calls costs five touches. `auto` makes the first
+          # connection the master and the rest ride its socket — one touch.
+          # `no` here was the old default and it was the whole problem.
+          ControlMaster = "auto";
           ControlPath = "~/.ssh/master-%r@%n:%p";
-          ControlPersist = "no";
+          ControlPersist = "2h";
           ForwardAgent = "no";
           HashKnownHosts = "no";
           ServerAliveCountMax = 3;
