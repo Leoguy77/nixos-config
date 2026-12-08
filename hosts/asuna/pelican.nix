@@ -198,10 +198,14 @@ in
       };
     };
 
-    # Ubuntu's /var/lib/pelican came back from the backup owned by root; the
-    # wings container ran as uid 988 there. The module only creates the
-    # directory, it does not own it, so set the mode here rather than leaving a
-    # restore to break the first start.
+    # The panel data came back from the backup owned by uid 82 (www-data in the
+    # docker image), and a restore carries numeric owners with it. The module
+    # creates `pelican` with no fixed uid, so pin it to 82 and the restore needs
+    # no chown. Wings is unaffected: it runs as root, so the uid 988 game-server
+    # volumes keep working. 82 is unused by every other account on this host.
+    users.users.pelican.uid = lib.mkDefault 82;
+    users.groups.pelican.gid = lib.mkDefault 82;
+
     systemd.tmpfiles.rules = [
       "d ${cfg.wingsDataDir} 0755 root root -"
       "d ${cfg.panelStateDir} 0755 pelican pelican -"
