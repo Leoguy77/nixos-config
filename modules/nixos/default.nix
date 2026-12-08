@@ -19,6 +19,7 @@
   firmware = ./firmware.nix;
   fonts = ./fonts.nix;
   initrdTailscale = ./initrd-tailscale.nix;
+  kdeconnect = ./kdeconnect.nix;
   locale = ./locale.nix;
   mail = ./mail.nix;
   networkmanager = ./networkmanager.nix;
