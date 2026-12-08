@@ -108,6 +108,13 @@ restic() {
 		"$@"
 }
 
+# The stage directory must exist before the first container call, not after it.
+# Docker creates a missing bind-mount source as root, which then makes the
+# `chmod` below fail with "Operation not permitted" — and it fails only on a
+# fresh box, where the directory is not yet there.
+mkdir -p "$STAGE"
+chmod 755 "$STAGE"
+
 if ! restic cat config >/dev/null 2>&1; then
 	say "initialising $REPO"
 	restic init
@@ -117,8 +124,6 @@ fi
 # Cleared each run: a stale dump from an earlier attempt is worse than none,
 # because it looks like a current backup. Clean first, then create the layout —
 # stage_clean wipes $STAGE's contents wholesale.
-mkdir -p "$STAGE"
-chmod 755 "$STAGE"
 stage_clean
 mkdir -p "$STAGE"/{sqlite,etc/compose}
 chmod 755 "$STAGE"/{sqlite,etc/compose}
@@ -300,18 +305,26 @@ say "verify: repository metadata + a slice of real pack data"
 restic check --read-data-subset=5%
 
 say "verify: the dumps are readable databases"
-docker run --rm -v "$STAGE/sqlite":/s:ro python:3-alpine python3 - <<'PY'
+# `-i` again: without it docker does not attach stdin, python3 reads an empty
+# program and exits 0, so this check silently reports success and checks nothing.
+docker run --rm -i -v "$STAGE/sqlite":/s:ro python:3-alpine python3 - <<'PY'
 import sqlite3, glob
 bad = []
 for f in sorted(glob.glob("/s/*.sqlite")):
     try:
-        with sqlite3.connect(f"file:{f}?mode=ro", uri=True) as c:
+        # `immutable=1` as well as `mode=ro`: on a read-only mount sqlite cannot
+        # create its journal, so plain mode=ro fails to open the file at all.
+        # These dumps are self-contained copies from the `.backup` API, so there
+        # is no -wal beside them to ignore.
+        with sqlite3.connect(f"file:{f}?mode=ro&immutable=1", uri=True) as c:
             n = c.execute("select count(*) from sqlite_master").fetchone()[0]
         print(f"  ok {f}: {n} objects")
         if n == 0:
             bad.append(f"{f}: no tables")
     except Exception as e:
         bad.append(f"{f}: {e}")
+if not glob.glob("/s/*.sqlite"):
+    bad.append("no .sqlite files were dumped at all")
 if bad:
     raise SystemExit("unreadable dumps:\n  " + "\n  ".join(bad))
 PY
