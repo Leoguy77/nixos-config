@@ -150,9 +150,28 @@ in
         Shell fragment run immediately before `restic backup`, as root.
 
         Exists for directories created at start-up, which are therefore absent
-        on a fresh boot: restic fails the entire run when a path in `paths` does
-        not exist. Create them here rather than pre-creating them on disk, which
-        an ephemeral root would not keep anyway.
+        on a fresh boot. Restic does NOT fail on a missing path — it prints
+        `pattern "…" does not match any files, skipping` at `-v` and exits 0,
+        so the run looks clean while capturing nothing. That is what
+        {option}`modules.backup.assertPathsExist` is for.
+      '';
+    };
+
+    assertPathsExist = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Refuse to run the backup when a path in {option}`modules.backup.paths`
+        does not exist.
+
+        On by default because restic skips a missing path silently and still
+        exits 0, so a typo — or a service whose state was never restored —
+        produces a green backup that contains none of that service's data. Every
+        service module now contributes its own path, which makes that list
+        something no single file can be read to verify.
+
+        Paths containing a glob character are skipped by the check: restic
+        expands them, and a glob that matches nothing is a legitimate state.
       '';
     };
 
@@ -286,13 +305,17 @@ in
       # Pruning lives on its own weekly timer below, and the `unlock` that came
       # with that block is restored explicitly — see `unlockBeforeBackup`.
       backupPrepareCommand =
-        if cfg.backupPrepareCommand != null then
-          ''
-            ${lib.optionalString cfg.unlockBeforeBackup "${resticMaintenance} unlock || true"}
-            ${cfg.backupPrepareCommand}
-          ''
-        else
-          lib.optionalString cfg.unlockBeforeBackup "${resticMaintenance} unlock || true";
+        lib.optionalString cfg.assertPathsExist ''
+          for p in ${lib.escapeShellArgs (lib.filter (p: builtins.match ".*[*?[]" p == null) cfg.paths)}; do
+            if [ ! -e "$p" ]; then
+              echo "ERROR: backup path $p does not exist; refusing to run." >&2
+              echo "       restic would skip it silently and still exit 0." >&2
+              exit 1
+            fi
+          done
+        ''
+        + lib.optionalString cfg.unlockBeforeBackup "${resticMaintenance} unlock || true\n"
+        + lib.optionalString (cfg.backupPrepareCommand != null) cfg.backupPrepareCommand;
 
       # One of these two is always set: `passwordFile` when given, the sops
       # secret next, and restic-password-init handles the remainder.

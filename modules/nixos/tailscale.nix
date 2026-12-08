@@ -32,5 +32,10 @@ in
       useRoutingFeatures = "none";
       inherit (cfg) openFirewall;
     };
+
+    # The state dir is not an option: the package's own unit hardcodes
+    # `--state=/var/lib/tailscale/tailscaled.state` and `StateDirectory=tailscale`.
+    # Losing it means re-authorising the node and re-issuing every key it holds.
+    modules.backup.paths = lib.mkAfter [ "/var/lib/tailscale" ];
   };
 }

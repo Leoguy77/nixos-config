@@ -346,6 +346,11 @@ in
       "d ${cfg.dataDir}/backups 0750 10001 10001 -"
     ];
 
+    # The module that owns the state declares its own backup path; the host's
+    # list and this one concatenate. packets.db is the only copy of the mesh
+    # archive, and its 1 GB WAL is checkpointed by the script's sqlite dump.
+    modules.backup.paths = lib.mkAfter [ cfg.dataDir ];
+
     # The MQTT password, injected at activation time rather than at build time.
     #
     # sops.templates writes a file whose content is rendered when the secrets

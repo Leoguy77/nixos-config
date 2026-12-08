@@ -211,5 +211,14 @@ in
       "d ${cfg.panelStateDir} 0755 pelican pelican -"
       "d ${cfg.panelStateDir}/database 0750 pelican pelican -"
     ];
+
+    # Both trees are live state: panelStateDir holds the sqlite database and the
+    # generated .env (with APP_KEY), wingsDataDir holds the game-server volumes
+    # and wings.db. The module that owns them declares them, so a host cannot
+    # enable pelican and forget to back it up.
+    modules.backup.paths = lib.mkAfter [
+      cfg.panelStateDir
+      cfg.wingsDataDir
+    ];
   };
 }

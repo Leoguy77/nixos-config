@@ -333,6 +333,31 @@ in
     wingsUuid = "0d3f8ad0-c08b-4d87-87b7-931051a82411";
   };
 
+  # Voice server. Its data dir is contributed to the backup list by the module
+  # itself, along with meshview's and pelican's.
+  modules.teamspeak.enable = true;
+
+  # ── Backup ───────────────────────────────────────────────────────────────
+  # Only what no module owns. Every service that holds state adds its own path
+  # (pelican, meshview, teamspeak, tailscale), so this list is the leftovers
+  # plus anything restored by hand.
+  #
+  # Deliberately absent, though the Debian host had them: `/etc/acme.json` and
+  # `/srv/traefik/config`. Both belong to traefik, which nginx replaces, and
+  # nginx gets its certificates over HTTP-01 into /var/lib/acme. Listing them
+  # would abort every run — `assertPathsExist` defaults to on.
+  modules.backup.enable = true;
+  modules.backup.paths = [
+    "/home/leoguy77/.ssh"
+    "/home/leoguy77/files"
+    "/home/leoguy77/ts3bot"
+    "/home/leoguy77/ts3dump.sql"
+    "/home/leoguy77/ts3server.sqlitedb"
+    "/srv/jts3servermod"
+    "/srv/pelican-standby"
+    "/srv/torvox-brand"
+  ];
+
   modules.backup.repository = "sftp://u726083-sub3@u726083.your-storagebox.de:23/restic-${config.networking.hostName}";
   modules.backup.knownHost = {
     hostNames = [ "[u726083.your-storagebox.de]:23" ];
