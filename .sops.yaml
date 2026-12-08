@@ -56,3 +56,16 @@ creation_rules:
           - *mail
         pgp:
           - *leoguy77
+
+  # asuna has no age recipient yet: `scripts/deploy.sh` mints its host key
+  # during the install and derives the age identity from it, so nothing can be
+  # encrypted to that key beforehand. Until then this file is readable by the
+  # user's PGP key alone, which is exactly what makes it survive an install:
+  # deploy.sh re-runs `updatekeys` on it once the host key exists, adding the
+  # new recipient. Committing it now is the point — the previous credentials
+  # for this repository existed only under /tmp and a /tmp cleanup destroyed
+  # them.
+  - path_regex: secrets/restic/asuna\.sops\.ya?ml$
+    key_groups:
+      - pgp:
+          - *leoguy77
