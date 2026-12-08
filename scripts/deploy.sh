@@ -397,8 +397,59 @@ else
 fi
 # A new host must also join the shared rule's age list, or updatekeys has no
 # reason to encrypt to it.
-if ! grep -qE "^[[:space:]]*-[[:space:]]*\*$HOST\b" "$SOPS_YAML"; then
-	sed -i "/^[[:space:]]*- age:/a\          - *$HOST" "$SOPS_YAML"
+#
+# Scoped to the shared rule, not to every `- age:` line in the file. A bare
+# insert matches each per-host restic rule too, which hands this host the other
+# hosts' Storage Box keys — the exact isolation those files exist to provide.
+# Presence is tested inside the shared rule rather than anywhere in the file, so
+# a re-run after the restic block below still sees this host as missing here.
+SOPS_SHARED=$(awk '/^  - / { shared = 0 } index($0, "path_regex: secrets/[^/]") { shared = 1 } shared' "$SOPS_YAML")
+if ! printf '%s\n' "$SOPS_SHARED" | grep -qE "^[[:space:]]*-[[:space:]]*\*$HOST\b"; then
+	awk -v host="$HOST" '
+		/^  - / { shared = 0 }
+		index($0, "path_regex: secrets/[^/]") { shared = 1 }
+		shared && /^      - age:/ && !done {
+			print
+			print "          - *" host
+			done = 1
+			next
+		}
+		{ print }
+	' "$SOPS_YAML" >"$SOPS_YAML.new" && mv "$SOPS_YAML.new" "$SOPS_YAML"
+fi
+
+# The host's own restic key file, if one is committed, needs this host's age
+# recipient too. Its rule names only the user's PGP key: the age key did not
+# exist when the file was written. Without this the file decrypts on your
+# machine and fails on the host at boot, where no PGP card is available — and
+# because that host is the one taking the backups, the failure is silent until
+# the first restore.
+RESTIC_SOPS="$FLAKE_DIR/secrets/restic/$HOST.sops.yaml"
+if [ -f "$RESTIC_SOPS" ]; then
+	# Scope to this host's rule before inserting. A bare `/^      - age:/`
+	# matches every restic rule in the file, which would hand this host the
+	# other hosts' keys — the same trap as the shared-rule insert above.
+	# `index()` rather than a regex: the pattern in the file contains a
+	# literal backslash (`asuna\.sops`), which a regex would have to escape
+	# twice over. `hasage` keeps a re-run from adding the recipient twice.
+	awk -v host="$HOST" '
+		/^  - path_regex:/ { mine = (index($0, "secrets/restic/" host) > 0) }
+		mine && /^      - age:/ { hasage = 1 }
+		mine && /^      - pgp:/ && !hasage {
+			print "      - age:"
+			print "          - *" host
+			hasage = 1
+		}
+		{ print }
+	' "$SOPS_YAML" >"$SOPS_YAML.new" && mv "$SOPS_YAML.new" "$SOPS_YAML"
+
+	if ! sops updatekeys --yes "$RESTIC_SOPS" >/dev/null; then
+		echo "❌ sops updatekeys failed for $RESTIC_SOPS."
+		echo "   That file stays readable only by your PGP key, so $HOST cannot"
+		echo "   decrypt its backup credentials. Nothing has been touched on $TARGET."
+		exit 1
+	fi
+	echo "→ restic key re-encrypted to the new key"
 fi
 echo "→ recipient: $AGE_KEY"
 
