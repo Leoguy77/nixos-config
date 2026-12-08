@@ -41,10 +41,25 @@ export LANG=C.UTF-8 LC_ALL=C.UTF-8
 set -euo pipefail
 
 REPO="${RESTIC_REPOSITORY:-}"
-RESTIC_KEY="${RESTIC_KEY:-/tmp/asuna-restic-key}"
-RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/tmp/asuna-restic-pass}"
+# Defaults are sops-nix's runtime paths, which is where modules/nixos/sops.nix
+# places these two once the host is installed. They are NOT /tmp: credentials in
+# /tmp are one cleanup away from destroying every snapshot in the repository, and
+# that has already happened here once. For a run on the not-yet-migrated box, pass
+# both explicitly (a 0700 directory under /run/user/$(id -u) is gone at reboot).
+RESTIC_KEY="${RESTIC_KEY:-/run/secrets/restic_ssh_key}"
+RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/run/secrets/restic_password}"
 STAGE="${STAGE:-/tmp/asuna-dump}"
 TAG="${TAG:-pre-migration}"
+
+# Refuse /tmp outright rather than trusting the caller to remember.
+for f in "$RESTIC_KEY" "$RESTIC_PASSWORD_FILE"; do
+	case "$f" in
+	/tmp/* | /var/tmp/*)
+		echo "ERROR: refusing to read a credential from $f — use /run or sops, not /tmp" >&2
+		exit 1
+		;;
+	esac
+done
 
 if [ -z "$REPO" ]; then
 	echo "ERROR: RESTIC_REPOSITORY is unset (e.g. sftp://u726083-sub3@u726083.your-storagebox.de:23/restic-asuna)" >&2
