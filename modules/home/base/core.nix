@@ -137,11 +137,22 @@ in
           # `no` here was the old default and it was the whole problem.
           ControlMaster = "auto";
           ControlPath = "~/.ssh/master-%r@%n:%p";
-          ControlPersist = "2h";
+          # Short, not the 2h it used to be. The master must outlive a burst of
+          # connections (a deploy is nix copy + switch; five git calls is one
+          # touch), but there is no reason to hold an idle TCP connection to
+          # every host for two hours after the work is done. Activity resets
+          # this timer, so it never interrupts a session in progress.
+          ControlPersist = "10m";
           ForwardAgent = "no";
           HashKnownHosts = "no";
           ServerAliveCountMax = 3;
-          ServerAliveInterval = 0;
+          # 0 (the old value) disables keepalives, so a master whose network died
+          # is never detected: it keeps its socket and every client that rides it
+          # hangs with no output instead of failing. That is exactly how a push
+          # stalled for minutes after a wifi change. 15s x 3 tears a dead master
+          # down in ~45s. Verified on this host: a stale master is the symptom,
+          # `ssh -O exit <user>@<host>` is the manual recovery.
+          ServerAliveInterval = 15;
           UserKnownHostsFile = "~/.ssh/known_hosts";
           # One credential for every host: the OpenPGP auth subkey
           # 11BE08BBC020EF46, served by gpg-agent's SSH socket. Both tokens and
