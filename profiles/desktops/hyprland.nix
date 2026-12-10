@@ -9,7 +9,8 @@
 # (nixos/modules/programs/wayland/hyprland.nix:116), which sets
 # `programs.xwayland.enable` — that is the Xwayland bundled with the X server.
 # So the `xwayland.enable = true` below is load-bearing, not decoration.
-_: {
+{ pkgs, ... }:
+{
   programs.hyprland = {
     enable = true;
 
@@ -17,6 +18,33 @@ _: {
     # to argue with a comment instead of silently breaking X11 apps.
     xwayland.enable = true;
   };
+
+  # hyprlock authenticates through PAM, and nixos/modules/programs/wayland/
+  # wayland-session.nix only declares `pam.services.swaylock`. Without this entry
+  # every password is rejected and the lock screen is a soft lockout. (The
+  # Hyprland module does not add one either -- checked.)
+  security.pam.services.hyprlock = { };
+
+  # File manager. Hyprland has no desktop shell and ships no file browser, and
+  # modules/home/gui/hyprland.nix points inode/directory at thunar.desktop —
+  # so without this that default opens nothing. The NixOS module (rather than a
+  # bare home.packages entry) is what wires up the dbus-activated services:
+  # thunar's daemon (single-instance, bulk rename), xfconf for its settings, and
+  # the systemd user units it ships. Same block as niri.nix, for the same reason.
+  programs.thunar.enable = true;
+
+  programs.thunar.plugins = with pkgs; [
+    thunar-archive-plugin
+    thunar-volman
+  ];
+
+  # Backs trash://, sftp://, smb:// and mtp:// (phones), and pulls in the udisks2
+  # mounting rules that make a plugged-in USB stick appear at all.
+  services.gvfs.enable = true;
+
+  # Without a thumbnailer Thunar draws a generic icon for every image and video;
+  # tumbler is the Xfce dbus service that produces them.
+  services.tumbler.enable = true;
 
   services.displayManager.sddm.enable = true;
   services.displayManager.sddm.wayland.enable = true;

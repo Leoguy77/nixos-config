@@ -27,7 +27,7 @@
   modules.home.gui.pi.enable = true;
 
   # Niri session: compositor config, noctalia bar, fuzzel, hyprlock.
-  modules.home.desktops.niri.enable = true;
+  modules.home.desktops.hyprland.enable = true;
 
   # TUI tools
   modules.home.tui.btop = true;

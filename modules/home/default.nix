@@ -20,7 +20,9 @@
     ./gui/pi.nix
 
     # Wayland sessions. Each stays inert until its host sets
-    # modules.home.desktops.<name>.enable = true.
+    # modules.home.desktops.<name>.enable = true. Enabling two is an assertion
+    # failure, not a merge — see the top of hyprland.nix.
     ./gui/niri.nix
+    ./gui/hyprland.nix
   ];
 }
