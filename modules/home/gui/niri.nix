@@ -111,6 +111,18 @@ in
       # nm-connection-editor stays installed and reachable: it is what actually
       # edits profiles / VPNs / hidden networks, and the bar's network page does
       # not. Hiding the applet only removes the icon.
+      #
+      # Caveat: hiding it also removes the only NetworkManager secret agent on
+      # this host, so a wifi profile that stores its PSK externally
+      # (psk-flags=1) can no longer be served it — NM logs "no secrets: No agents
+      # were available for this request" and re-prompts on every connect. The
+      # fix is to keep the PSK in the profile, not to re-add an icon:
+      #   nmcli con mod <name> 802-11-wireless-security.psk-flags 0
+      # which writes psk= into the root-only keyfile under /persist.
+      #
+      # The wallets (psk-flags=1) predate this file's Hidden=true, so they are
+      # not a consequence of it — they were already agent-owned. This is the
+      # host's standing constraint, not a regression from the hide.
       "autostart/nm-applet.desktop".text = ''
         [Desktop Entry]
         Type=Application
