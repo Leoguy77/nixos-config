@@ -143,6 +143,14 @@ in
         if sopsOn then config.sops.templates."pelican-panel.env".path else "/dev/null";
     };
 
+    # webserver = "none" means the module leaves the fpm socket owned by
+    # root:root — it only chowns it for caddy. nginx (uid 60) then gets EPERM
+    # on connect() and every page is 502. Grant nginx the socket.
+    services.phpfpm.pools.pelican.settings = {
+      "listen.owner" = config.services.nginx.user;
+      "listen.group" = config.services.nginx.group;
+    };
+
     services.pelican-wings = {
       enable = true;
       domain = cfg.wingsDomain;
@@ -210,6 +218,23 @@ in
       "d ${cfg.wingsDataDir} 0755 root root -"
       "d ${cfg.panelStateDir} 0755 pelican pelican -"
       "d ${cfg.panelStateDir}/database 0750 pelican pelican -"
+
+      # The module creates storage/{app,framework,logs}/* with `d` entries for
+      # the LEAVES only. tmpfiles then has to invent the parents — and it makes
+      # them root-owned. The next line sees a root-owned dir inside
+      # pelican-owned state and refuses: "Detected unsafe path transition …
+      # during canonicalization", so cache/views/sessions are never created and
+      # `pelican-setup` dies with "Please provide a valid cache path" (measured
+      # on a fresh VM disk). Declaring the parents here fixes the order: this
+      # file is 00-nixos.conf, which tmpfiles reads before the module's
+      # 10-pelican-panel.conf.
+      #
+      # Harmless on a restored host where the tree already exists; required on
+      # a fresh one.
+      "d ${cfg.panelStateDir}/storage 0755 pelican pelican -"
+      "d ${cfg.panelStateDir}/storage/app 0755 pelican pelican -"
+      "d ${cfg.panelStateDir}/storage/framework 0755 pelican pelican -"
+      "d ${cfg.panelStateDir}/storage/logs 0755 pelican pelican -"
     ];
 
     # Both trees are live state: panelStateDir holds the sqlite database and the

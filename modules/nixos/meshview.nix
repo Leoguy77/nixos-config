@@ -444,12 +444,18 @@ in
       wants = lib.mkIf config.modules.sops.enable [ "sops-install-secrets.service" ];
 
       # Without sops there is no template writer, so the file is written
-      # directly. This is the VM path: same content, same rendering, just no
-      # secret — the password placeholder stays literal and the reader fails to
-      # authenticate. It exists so the config-generation code is exercised in
-      # tests rather than only on the one machine where it matters.
+      # directly. This is the VM path: same content, same rendering, just a
+      # throwaway password. It exists so the config-generation code is exercised
+      # in tests rather than only on the one machine where it matters.
+      #
+      # The placeholder MUST be substituted here, not left literal. Python's
+      # configparser reads `%` as an interpolation marker, so a file containing
+      # `%MQTT_PASSWORD%` raises InterpolationSyntaxError while PARSING and the
+      # container dies before it ever tries to log in (measured in the VM).
       preStart = lib.mkIf (!config.modules.sops.enable) ''
-        printf '%s\n' ${lib.escapeShellArg configFile} > ${cfg.dataDir}/config/config.ini
+        printf '%s\n' ${
+          lib.escapeShellArg (lib.replaceStrings [ "%MQTT_PASSWORD%" ] [ "vm-test-password" ] configFile)
+        } > ${cfg.dataDir}/config/config.ini
         chown 10001:10001 ${cfg.dataDir}/config/config.ini
         chmod 0640 ${cfg.dataDir}/config/config.ini
       '';

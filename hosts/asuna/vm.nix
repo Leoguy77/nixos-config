@@ -24,7 +24,7 @@
 # 3. sops. `modules.sops.enable` installs the activation step that decrypts
 #    secrets.sops.yaml against the host's age key. The VM has no key, so the
 #    step fails and takes the boot transaction with it.
-{ lib, ... }:
+{ lib, pkgs, ... }:
 
 {
   # 1. No initrd sshd, therefore no initrd secret, therefore no assertion.
@@ -37,6 +37,32 @@
   # 3. No secret store in the VM. Every consumer of a sops secret on this host
   #    is a service that is either disabled (backup, dns push) or replaced here.
   modules.sops.enable = lib.mkForce false;
+
+  # 3b. The panel and wings read their credentials from sops templates, so with
+  #    sops off the host config points both at /dev/null and they get no APP_KEY
+  #    and no wings token. Both then fail in ways that look like config bugs but
+  #    are only missing secrets: the panel answers /up with 200 and every page
+  #    with 500 (Laravel cannot encrypt a session without APP_KEY), and wings
+  #    panics `jwt: HMAC key is empty`.
+  #
+  #    Fake, obviously-invalid values keep the services booting so the rest of
+  #    the stack (php-fpm socket ownership, nginx fastcgi, panel DB, wings API)
+  #    is what gets tested. Nothing here is a real credential; these files
+  #    replace the sops templates only inside the VM.
+  #
+  #    APP_KEY must be `base64:` + 32 bytes base64: 44 chars total, the shape
+  #    Laravel validates.
+  services.pelican-panel.secretEnvironmentFile = lib.mkForce (
+    pkgs.writeText "vm-panel.env" ''
+      APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    ''
+  );
+  services.pelican-wings.secretConfigurationFile = lib.mkForce (
+    pkgs.writeText "vm-wings.yml" ''
+      token: vm-test-token
+      token_id: vm-test
+    ''
+  );
 
   # 4. The network. hosts/asuna/default.nix assigns the production address
   #    89.58.29.141/22 statically with DHCP=no, which is correct for netcup and
@@ -103,7 +129,7 @@
   # `hosts/asuna/vm-test-key.sh` is added instead, kept in the repo only as a
   # public key file so the VM can boot without a setup step.
   modules.accounts.adminKeys = lib.mkForce [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILewswKK4L1EHNVPQVgtw9FL4lKlMd6FffPiBeJUUEC+ asuna-vm-test"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGCpyGGMal3tR2g10oCq5dcdclkOkTyb5AMxnSW8a1/w asuna-vm-test2"
   ];
 
   # A console login is the fallback when SSH is not up yet: `root` with no
