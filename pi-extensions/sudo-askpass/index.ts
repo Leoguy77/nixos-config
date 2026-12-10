@@ -49,6 +49,70 @@ type SudoAskpassInput = Static<typeof SudoAskpassParamsSchema>;
 
 // ── Askpass helper resolution ────────────────────────────────────────────
 
+// Give every local `sudo` the -A flag, wherever it sits in the command.
+//
+// SUDO_ASKPASS on its own is inert — sudo consults the askpass helper only
+// when -A is present (or `askpass` is set in sudoers). Injecting it only for a
+// leading `sudo` silently broke `cd … && sudo …`: sudo fell through to a
+// /dev/tty prompt with stdio piped, so no dialog appeared and the user's
+// typing went to pi's prompt instead.
+//
+// A `sudo` counts as being in command position when it follows the start of
+// the string, a shell operator, or a shell keyword — AND it is not inside
+// quotes. Skipping quoted regions is what keeps remote `ssh host "cd /x &&
+// sudo reboot"` intact: that sudo runs on the other machine, under that
+// host's sudoers, and -A would only break it.
+//
+// shortcut: this is a regex over shell text, not a parser. It can be fooled by
+// a sudo hidden in $var or an unusual quoting construct. Good enough for an
+// agent-facing guard whose failure mode is a visible sudo error, not a leak;
+// replace with a real shell parser if it ever silently misfires.
+const COMMAND_POSITION = String.raw`(^|[;&|(]\s*|\b(?:then|do|else)\s+)`;
+
+// Split a shell string into quoted / unquoted chunks, keeping the quotes in the
+// output so the joined result is byte-identical to the input.
+function splitOnQuotes(command: string): { text: string; quoted: boolean }[] {
+	const out: { text: string; quoted: boolean }[] = [];
+	let buf = "";
+	let quoted = false;
+	let quote: string | null = null;
+	for (let i = 0; i < command.length; i++) {
+		const ch = command[i];
+		if (quote) {
+			buf += ch;
+			if (ch === "\\" && quote === '"' && i + 1 < command.length) buf += command[++i];
+			else if (ch === quote) {
+				quote = null;
+				out.push({ text: buf, quoted: true });
+				buf = "";
+				quoted = false;
+			}
+			continue;
+		}
+		if (ch === "'" || ch === '"') {
+			if (buf) out.push({ text: buf, quoted: false });
+			buf = ch;
+			quote = ch;
+			quoted = true;
+			continue;
+		}
+		buf += ch;
+	}
+	if (buf) out.push({ text: buf, quoted });
+	return out;
+}
+
+function addAskpassFlag(command: string): string {
+	// -A already present right after sudo: leave that occurrence alone.
+	const re = new RegExp(`${COMMAND_POSITION}sudo(?!\\s+-A)(?=\\s|$)`, "g");
+	// Rewrite only unquoted chunks; quoted text is forwarded verbatim.
+	return splitOnQuotes(command)
+		.map((chunk) =>
+			chunk.quoted ? chunk.text : chunk.text.replace(re, (_m, prefix: string) => `${prefix}sudo -A`),
+		)
+		.join("");
+}
+
 function resolveAskpass(): string | null {
 	if (process.env.SUDO_ASKPASS) return process.env.SUDO_ASKPASS;
 	const fallback = `${process.env.HOME ?? ""}/.config/askpass`;
@@ -80,10 +144,21 @@ function createSudoAskpassTool(): ToolDefinition<typeof SudoAskpassParamsSchema>
 			if (trimmed.length === 0) {
 				return { content: [{ type: "text", text: "Empty command." }], details: { command, approved: false } };
 			}
-			// A leading local `sudo` needs -A: without it sudo tries a tty prompt
-			// and stdio is piped, so it would just fail. Remote sudo (inside ssh
-			// quotes) is left untouched — those servers use NOPASSWD.
-			const exec = /^sudo(?!\s+-A)(\s|$)/.test(trimmed) ? trimmed.replace(/^sudo/, "sudo -A") : trimmed;
+			// Inject -A into EVERY local sudo in the command, not just a leading
+			// one. SUDO_ASKPASS alone does nothing: sudo only calls the askpass
+			// helper when -A is on the command line (or askpass is forced in
+			// sudoers). So a command shaped `cd /x && sudo nixos-rebuild switch`
+			// used to reach sudo WITH SUDO_ASKPASS set but WITHOUT -A — sudo then
+			// opened /dev/tty and waited for a password nobody could type, because
+			// stdio is piped. The user saw no dialog, and their keystrokes landed
+			// in pi's own prompt (reported as pi "capturing my mouse movement as
+			// control characters"). That was this regex requiring ^sudo.
+			//
+			// Now every `sudo` that is a command position gets -A: start of the
+			// line, after `&&`/`||`/`;`/`|`/`&`/`(`, or after `then`/`do`/`else`.
+			// Remote sudo inside ssh quotes is left alone — those hosts use
+			// NOPASSWD and -A there would only break them.
+			const exec = addAskpassFlag(trimmed);
 
 			// 1. Require interactive UI for approval.
 			if (!ctx.hasUI || ctx.mode !== "tui") {
