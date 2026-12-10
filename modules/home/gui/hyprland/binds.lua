@@ -3,8 +3,8 @@
 -- The set is niri's, translated: Mod+T terminal, Mod+D launcher, Mod+L lock,
 -- Mod+N notifications, Mod+X clipboard, Mod+Shift+S screenshot, Mod+Shift+E
 -- power menu, the XF86 media keys through swayosd-client, and the
--- focus/move/workspace keys on the right-hand cluster (H J K L for
--- left/down/up/right, matching vim).
+-- focus/move/workspace keys on the right-hand cluster (H J K for
+-- left/down/up, matching vim; L is the lock key, so right is Mod+Right).
 --
 -- Direction names: Hyprland takes "l"/"d"/"u"/"r" — the hyprlang names — and
 -- also accepts the spelled-out "left"/"down"/"up"/"right" (both verified with
@@ -33,11 +33,14 @@ hl.bind(M .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind(M .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 -- ── Focus / move / swap ─────────────────────────────────────────────────────
--- HJKL mirrors vim, and is what the hand already does on this desktop.
+-- HJKL mirrors vim, and is what the hand already does on this desktop —
+-- except Mod+L, which is the lock key here exactly as it is in niri's
+-- config.kdl. niri takes the same trade and leans on Mod+Right for
+-- focus-column-right (default-config.kdl:410), so the arrows finish the set.
 hl.bind(M .. " + H", hl.dsp.focus({ direction = "left" }))
 hl.bind(M .. " + J", hl.dsp.focus({ direction = "down" }))
 hl.bind(M .. " + K", hl.dsp.focus({ direction = "up" }))
-hl.bind(M .. " + L", hl.dsp.focus({ direction = "right" }))
+hl.bind(M .. " + right", hl.dsp.focus({ direction = "right" }))
 
 hl.bind(M .. " + SHIFT + H", hl.dsp.window.swap({ direction = "left" }))
 hl.bind(M .. " + SHIFT + J", hl.dsp.window.swap({ direction = "down" }))
@@ -53,22 +56,35 @@ hl.bind(M .. " + SHIFT + down", hl.dsp.window.resize({ x = 0, y = 10 }), { repea
 
 -- ── Workspaces ──────────────────────────────────────────────────────────────
 -- Nine numbered workspaces on the top row, with Mod+SHIFT sending a window to
--- one. `e-1`/`e+1` are Hyprland's "previous/next existing" selectors.
+-- one. `follow = false` because niri's move-window-to-workspace leaves you
+-- where you are; without it Hyprland drags the view along and you lose the
+-- window you were working in.
 for i = 1, 9 do
   hl.bind(M .. " + " .. i, hl.dsp.focus({ workspace = i }))
-  hl.bind(M .. " + SHIFT + " .. i, hl.dsp.window.move({ workspace = i }))
+  hl.bind(M .. " + SHIFT + " .. i, hl.dsp.window.move({ workspace = i, follow = false }))
 end
 
-hl.bind(M .. " + A", hl.dsp.focus({ workspace = "e-1" }))
-hl.bind(M .. " + D", hl.dsp.focus({ workspace = "e+1" }))
-hl.bind(M .. " + SHIFT + A", hl.dsp.window.move({ workspace = "e-1" }))
-hl.bind(M .. " + SHIFT + D", hl.dsp.window.move({ workspace = "e+1" }))
+-- Mod+D is the launcher, as it is in niri, so the previous/next pair sits on
+-- U/I — the same two keys niri puts focus-workspace-up/down on
+-- (default-config.kdl:461-462), in the same directions: U is down/next.
+--
+-- `+1`/`-1`, NOT `e+1`/`e-1`. Both selectors exist and both look right, but
+-- `e+1` is "next EXISTING workspace" and Hyprland destroys a workspace when
+-- its last window leaves. On a fresh session 1 is the only workspace, so `e+1`
+-- matches nothing and the key is a permanent no-op that still answers `ok` —
+-- verified: five dispatches, the active workspace never moved. `+1` creates the
+-- next workspace and moves to it, which is what niri's focus-workspace-down
+-- does.
+hl.bind(M .. " + U", hl.dsp.focus({ workspace = "+1" }))
+hl.bind(M .. " + I", hl.dsp.focus({ workspace = "-1" }))
+hl.bind(M .. " + SHIFT + U", hl.dsp.window.move({ workspace = "+1", follow = false }))
+hl.bind(M .. " + SHIFT + I", hl.dsp.window.move({ workspace = "-1", follow = false }))
 
 -- Scratchpad. Mod+W toggles it into view; the workspace is declared as
 -- special:magic in config.lua so it has its own gaps rather than inheriting the
 -- tiled ones.
 hl.bind(M .. " + W", hl.dsp.workspace.toggle_special("magic"))
-hl.bind(M .. " + SHIFT + W", hl.dsp.window.move({ workspace = "special:magic" }))
+hl.bind(M .. " + SHIFT + W", hl.dsp.window.move({ workspace = "special:magic", follow = false }))
 
 -- ── Session ─────────────────────────────────────────────────────────────────
 -- Mod+M rather than Mod+Shift+Q: the letter is what wlogout's "logout" button
