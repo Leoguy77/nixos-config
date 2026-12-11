@@ -62,6 +62,7 @@ let
   ];
   charge = glyph "f0e7";
   plugged = glyph "f1e6";
+  refresh = glyph "f021";
 
   # The idle daemon's off/on command, and the reason it is a script rather than
   # an inline `hyprctl dispatch dpms off`.
@@ -82,6 +83,18 @@ let
   # formats them. Run `hypr-keys` in a terminal, or Mod+G for fuzzel.
   hypr-keys = pkgs.writeShellScriptBin "hypr-keys" ''
     exec ${pkgs.python3}/bin/python3 ${./hyprland/keybind-list.py} "$@"
+  '';
+
+  # Same glyph the niri session's bar uses for the same warning. Ported from
+  # modules/home/gui/niri/plugins/kernel-pending, which could only run inside
+  # noctalia's plugin host; this session needs the test as a plain script
+  # because waybar has no plugin API -- a `custom` module is the equivalent.
+  #
+  # Prints waybar's `return-type: json` with empty text when the booted system
+  # matches the profile, and `hide-empty-text` below then removes the module,
+  # so it costs nothing until a reboot is actually due.
+  kernel-pending = pkgs.writeShellScriptBin "kernel-pending" ''
+    exec ${pkgs.python3}/bin/python3 ${./hyprland/kernel-pending.py}
   '';
 in
 {
@@ -265,6 +278,7 @@ in
         ];
         modules-center = [ "clock" ];
         modules-right = [
+          "custom/kernel-pending"
           "tray"
           "network"
           "bluetooth"
@@ -317,6 +331,28 @@ in
 
         tray = {
           spacing = 8;
+        };
+
+        # "The running system is not the one the profile will boot" -- the same
+        # warning the niri bar shows, and it matters for the same reason: a
+        # generation switched while this laptop is hibernating turns the next
+        # resume into a cold boot with the session lost, because a hibernation
+        # image only restores under the kernel that wrote it.
+        #
+        # 60s, not a signal: the profile moves during `nixos-rebuild switch`,
+        # which restarts waybar anyway, but `nixos-rebuild boot` moves it with
+        # no restart involved. One readlink call a minute is not worth a
+        # smarter trigger.
+        "custom/kernel-pending" = {
+          exec = "${kernel-pending}/bin/kernel-pending";
+          exec-on-event = false;
+          return-type = "json";
+          interval = 60;
+          # Empty text takes the module out of the bar entirely, so the warning
+          # only occupies space while it is true.
+          "hide-empty-text" = true;
+          format = "${refresh}  {text}";
+          tooltip = true;
         };
 
         # The four states waybar can report (src/modules/network.cpp:352-363):
@@ -455,6 +491,7 @@ in
           padding: 0 10px;
         }
 
+        #custom-kernel-pending,
         #network,
         #bluetooth,
         #pulseaudio,
@@ -465,6 +502,14 @@ in
           margin: 4px 2px;
           border-radius: 8px;
           background: rgba(49, 50, 68, 0.55);
+        }
+
+        /* A switched generation whose kernel differs from the one in memory.
+           Amber, the same colour the battery module uses for a warning, because
+           both mean "act before the next suspend". */
+        #custom-kernel-pending.pending {
+          color: #f9e2af;
+          background: rgba(249, 226, 175, 0.16);
         }
 
         #network.disconnected {
