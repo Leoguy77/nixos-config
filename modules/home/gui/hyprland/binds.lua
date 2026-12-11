@@ -37,9 +37,15 @@ hl.bind(M .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 -- except Mod+L, which is the lock key here exactly as it is in niri's
 -- config.kdl. niri takes the same trade and leans on Mod+Right for
 -- focus-column-right (default-config.kdl:410), so the arrows finish the set.
+-- All four arrows are bound, not only Mod+Right: H/J/K already cover
+-- left/down/up, so "the arrows finish the set" means the arrows too, and a
+-- user pressing Mod+Left on a desktop whose H works gets a silent dead key.
 hl.bind(M .. " + H", hl.dsp.focus({ direction = "left" }))
 hl.bind(M .. " + J", hl.dsp.focus({ direction = "down" }))
 hl.bind(M .. " + K", hl.dsp.focus({ direction = "up" }))
+hl.bind(M .. " + left", hl.dsp.focus({ direction = "left" }))
+hl.bind(M .. " + down", hl.dsp.focus({ direction = "down" }))
+hl.bind(M .. " + up", hl.dsp.focus({ direction = "up" }))
 hl.bind(M .. " + right", hl.dsp.focus({ direction = "right" }))
 
 hl.bind(M .. " + SHIFT + H", hl.dsp.window.swap({ direction = "left" }))
