@@ -63,6 +63,13 @@ let
   charge = glyph "f0e7";
   plugged = glyph "f1e6";
   refresh = glyph "f021";
+  # Media, lock and notice glyphs. Codepoints checked against
+  # nerd-fonts.symbols-only, same as the ones above. The play/pause glyphs live
+  # in nowplaying.py instead -- that script builds its own text, so a Nix
+  # interpolation never reaches it.
+  locked = glyph "f023";
+  failed = glyph "f071";
+  coffee = glyph "f0f4";
 
   # The idle daemon's off/on command, and the reason it is a script rather than
   # an inline `hyprctl dispatch dpms off`.
@@ -95,6 +102,15 @@ let
   # so it costs nothing until a reboot is actually due.
   kernel-pending = pkgs.writeShellScriptBin "kernel-pending" ''
     exec ${pkgs.python3}/bin/python3 ${./hyprland/kernel-pending.py}
+  '';
+
+  # Scrolling now-playing label. waybar's own `mpris` module truncates long
+  # titles and has no marquee option, so the scrolling is done by a script that
+  # streams JSON to a `custom` module instead. playerctl is put on PATH here
+  # rather than relying on the session PATH, since the script shells out to it.
+  nowplaying = pkgs.writeShellScriptBin "nowplaying" ''
+    export PATH="${pkgs.playerctl}/bin:$PATH"
+    exec ${pkgs.python3}/bin/python3 ${./hyprland/nowplaying.py}
   '';
 in
 {
@@ -279,13 +295,102 @@ in
         modules-center = [ "clock" ];
         modules-right = [
           "custom/kernel-pending"
+          "group/indicators"
           "tray"
           "network"
           "bluetooth"
           "pulseaudio"
           "backlight"
+          "systemd-failed-units"
+          "idle_inhibitor"
           "battery"
         ];
+
+        # Three modules that are only ever interesting while something is
+        # happening: a player is running, a microphone or the screen is being
+        # captured, or a keyboard lock is on. Each hides itself when idle, and
+        # a group whose children are all empty takes no space at all (verified:
+        # the group's own box vanishes rather than collapsing to an empty pill),
+        # so the bar is unchanged when nothing is going on.
+        "group/indicators" = {
+          orientation = "horizontal";
+          modules = [
+            "custom/nowplaying"
+            "privacy"
+            "keyboard-state"
+          ];
+        };
+
+        # Prints one JSON line per tick, so there is deliberately no `interval`
+        # -- that tells waybar the script loops itself and to read its stdout
+        # continuously. Empty text while nothing plays, and `hide-empty-text`
+        # then drops it from the group.
+        "custom/nowplaying" = {
+          exec = "${nowplaying}/bin/nowplaying";
+          "exec-on-event" = false;
+          return-type = "json";
+          "hide-empty-text" = true;
+          # No `max-length` here on purpose: the script already windows the label
+          # to 40 columns, and waybar's max-length appends a permanent ellipsis
+          # to the scrolling text instead of passing it through.
+          on-click = "playerctl play-pause";
+          on-click-right = "playerctl next";
+          "on-click-middle" = "playerctl previous";
+        };
+
+        # Reads the PipeWire registry directly (the binary links libpipewire),
+        # so this needs no portal and no daemon of its own. Icons are GTK icon
+        # names, and the microphone one only appears while a capture stream is
+        # actually running -- checked against a live `pw-record`.
+        privacy = {
+          "icon-size" = 13;
+          "icon-spacing" = 6;
+          "transition-duration" = 250;
+          modules = [
+            {
+              type = "audio-in";
+            }
+            {
+              type = "screenshare";
+            }
+          ];
+        };
+
+        # Caps Lock only. NumLock is on for most people most of the time, so a
+        # padlock for it would be a permanent mark; Caps Lock is the one that
+        # actually surprises you (a password silently typed in the wrong case).
+        "keyboard-state" = {
+          capslock = true;
+          format = "{icon}";
+          "format-icons" = {
+            capslock = {
+              inherit locked;
+              unlocked = "";
+            };
+          };
+        };
+
+        # Hides itself on `hide-on-ok` (default true), so a healthy system shows
+        # nothing. Failed units mean the last boot is degraded -- worth an amber
+        # mark in the bar, and the tooltip names them.
+        "systemd-failed-units" = {
+          format = "${failed}  {nr_failed}";
+        };
+
+        # Presentation mode. Two glyphs are deliberately the same cup: the state
+        # is carried by colour (dim = off, amber = on) rather than by swapping
+        # icons, so the module stays one glyph wide. `start-activated` is left
+        # off -- inheriting a permanent idle inhibit from the config would defeat
+        # the lock screen.
+        idle_inhibitor = {
+          format = "{icon}";
+          "format-icons" = {
+            activated = coffee;
+            deactivated = coffee;
+          };
+          "tooltip-format-activated" = "Idle inhibited";
+          "tooltip-format-deactivated" = "Idle active";
+        };
 
         # Plain numbers, not icons: every workspace glyph set needs a font that
         # actually has the codepoint, and `{id}` renders in any font. The
@@ -496,6 +601,10 @@ in
         #bluetooth,
         #pulseaudio,
         #backlight,
+        #systemd-failed-units,
+        #idle_inhibitor,
+        #custom-nowplaying,
+        #privacy,
         #battery,
         #tray {
           padding: 0 8px;
@@ -514,6 +623,50 @@ in
 
         #network.disconnected {
           color: #f38ba8;
+        }
+
+        #custom-nowplaying {
+          color: #89dceb;
+        }
+
+        #custom-nowplaying.paused {
+          color: #6c7086;
+        }
+
+        /* Anything watching the microphone or the screen. Amber rather than red:
+           it is a disclosure, not a fault. */
+        #privacy {
+          color: #f9e2af;
+          background: rgba(249, 226, 175, 0.16);
+        }
+
+        /* No background and no padding, unlike the modules above: an unlocked
+           keyboard renders an empty label but keeps its own elements, so a
+           padded box here would show as an empty pill. Bare text vanishes
+           completely. */
+        #keyboard-state {
+          color: #f9e2af;
+          padding: 0;
+          margin: 0 4px;
+          background: transparent;
+        }
+
+        #systemd-failed-units {
+          color: #f38ba8;
+          background: rgba(243, 139, 168, 0.16);
+        }
+
+        /* One glyph, two meanings: amber while the idle daemon is held off, and
+           dimmed to the same grey as an off bluetooth radio the rest of the
+           time so it does not read as an active indicator. */
+        #idle_inhibitor.deactivated {
+          color: #45475a;
+          background: rgba(49, 50, 68, 0.55);
+        }
+
+        #idle_inhibitor.activated {
+          color: #f9e2af;
+          background: rgba(249, 226, 175, 0.16);
         }
 
         #bluetooth.off,
