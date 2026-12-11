@@ -193,6 +193,15 @@ hl.window_rule({
   float = true,
 })
 
+-- The keybind list used to open in a kitty pager; it now uses two fuzzel
+-- screens, so this rule only catches a leftover pager window. Kept because
+-- `hypr-keys` without --menu still prints the full list for a terminal.
+hl.window_rule({
+  name = "keybind-list-float",
+  match = { class = "keybind-list" },
+  float = true,
+})
+
 -- The scratchpad gets its own gaps so a single window on it is inset rather
 -- than pinned to the screen edge. Matches the special workspace niri's
 -- `gaps_out = 8` was tuned for.

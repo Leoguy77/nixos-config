@@ -41,6 +41,30 @@ PRETTY = {
 # Mouse buttons arrive as "mouse:NNN"; the number is the Linux input code.
 MOUSE = {"mouse:272": "Left-drag", "mouse:273": "Right-drag"}
 
+# Categories in the order the sections appear in binds.lua, which is the order
+# a new user wants them: windows before workspaces, session last.
+ORDER = [
+    "Help", "Windows", "Focus", "Move", "Resize", "Workspaces",
+    "Scratchpad", "Launchers", "Clipboard", "Screenshot",
+    "Notifications", "Session", "Media",
+]
+
+
+def order_categories(groups):
+    """binds.lua section order, then anything unrecognised alphabetically."""
+    rank = {name: i for i, name in enumerate(ORDER)}
+    return sorted(groups, key=lambda c: (rank.get(c, len(ORDER)), c))
+
+
+def note_for(text, bind):
+    """The right-hand text, with the flags that are not visible otherwise."""
+    flags = []
+    if bind.get("repeat"):
+        flags.append("hold")
+    if bind.get("locked"):
+        flags.append("works when locked")
+    return f"{text}  [{', '.join(flags)}]" if flags else text
+
 
 def combo(bind):
     parts = [name for bit, name in MODS if bind["modmask"] & bit]
@@ -77,31 +101,57 @@ def render(binds):
 
     width = max(len(c) for rows in groups.values() for c, _, _ in rows)
 
-    # Categories in the order the sections appear in binds.lua, which is the
-    # order a new user wants them: windows before workspaces, session last.
-    order = [
-        "Help", "Windows", "Focus", "Move", "Resize", "Workspaces",
-        "Scratchpad", "Launchers", "Clipboard", "Screenshot",
-        "Notifications", "Session", "Media",
-    ]
-    rank = {name: i for i, name in enumerate(order)}
-
     out = []
-    for category in sorted(groups, key=lambda c: (rank.get(c, len(order)), c)):
+    for category in order_categories(groups):
         out.append("")
         out.append(category)
         for combo_text, text, bind in sorted(groups[category], key=lambda r: r[0]):
-            note = text
-            flags = []
-            if bind.get("repeat"):
-                flags.append("hold")
-            if bind.get("locked"):
-                flags.append("works when locked")
-            if flags:
-                note += f"  [{', '.join(flags)}]"
-            out.append(f"  {combo_text.ljust(width)}  {note}".rstrip())
+            out.append(f"  {combo_text.ljust(width)}  {note_for(text, bind)}".rstrip())
 
     return "\n".join(out[1:])
+
+
+def render_menu(binds):
+    """Render for fuzzel: one line per category, then that category's binds.
+
+    A flat 94-line menu does not fit on screen -- that is what made Super+D look
+    missing. Two levels do fit: 13 categories, then at most 22 binds in one.
+    """
+    groups = {}
+    for bind in binds:
+        desc = bind.get("description") or ""
+        if ": " in desc:
+            category, text = desc.split(": ", 1)
+        elif desc:
+            category, text = desc, ""
+        else:
+            category, text = "(no description)", ""
+        groups.setdefault(category, []).append((combo(bind), text, bind))
+    return groups
+
+
+def menu_categories(groups):
+    """The first fuzzel screen: category name and how many keys it holds."""
+    return "\n".join(
+        f"{c}  ({len(groups[c])})" for c in order_categories(groups)
+    )
+
+
+def menu_contents(groups, category):
+    """The second fuzzel screen for one category."""
+    if category not in groups:
+        # fuzzel may hand back the decorated "Workspaces  (22)" form.
+        for name in groups:
+            if category.startswith(name):
+                category = name
+                break
+        else:
+            return ""
+    rows = sorted(groups[category], key=lambda r: r[0])
+    width = max(len(c) for c, _, _ in rows)
+    return "\n".join(
+        f"{c.ljust(width)}  {note_for(t, b)}".rstrip() for c, t, b in rows
+    )
 
 
 def self_check():
@@ -127,7 +177,31 @@ def self_check():
     assert "(no description)" in text, text
     # Categories must follow binds.lua order, not alphabetical.
     assert text.index("Focus") < text.index("Resize") < text.index("(no description)")
+
+    # The two-level menu: categories with counts, then one category's rows.
+    binds = [
+        {**base, "modmask": 64, "key": "Q", "description": "Windows: close"},
+        {**base, "modmask": 64, "key": "F", "description": "Windows: fullscreen"},
+        {**base, "modmask": 64, "key": "D", "description": "Launchers: app launcher"},
+    ]
+    groups = render_menu(binds)
+    cats = menu_categories(groups)
+    assert cats == "Windows  (2)\nLaunchers  (1)", cats
+    assert menu_contents(groups, "Windows") == "Super+F  fullscreen\nSuper+Q  close"
+    # The decorated form fuzzel actually echoes back must resolve too.
+    assert menu_contents(groups, "Windows  (2)").startswith("Super+F")
+    assert menu_contents(groups, "Nope") == ""
     return "self-check OK"
+
+
+def pick(prompt, lines, text):
+    """One fuzzel screen. Returns the chosen line, or None if dismissed."""
+    proc = subprocess.run(
+        ["fuzzel", "--dmenu", f"--prompt={prompt}", f"--lines={lines}"],
+        input=text, capture_output=True, text=True,
+    )
+    choice = proc.stdout.strip()
+    return choice or None
 
 
 def main():
@@ -144,6 +218,24 @@ def main():
     binds = json.loads(raw or "[]")
     if not binds:
         sys.exit("hypr-keys: Hyprland reports no binds at all.")
+
+    if "--menu" in sys.argv:
+        groups = render_menu(binds)
+        i = sys.argv.index("--menu")
+        rest = [a for a in sys.argv[i + 1:] if not a.startswith("-")]
+        if rest:
+            # `--menu all` prints the category list, `--menu Category` prints
+            # that category -- both without opening fuzzel, so tests can read
+            # the exact text. Bare `--menu` is the interactive form.
+            return menu_categories(groups) if rest[0] == "all" else menu_contents(groups, rest[0])
+        # Two fuzzel screens: pick a category, then read that category. Neither
+        # list is taller than the screen, which is what broke the flat version.
+        category = pick("Keybinds: ", min(len(groups), 14), menu_categories(groups))
+        if not category:
+            return ""
+        rows = menu_contents(groups, category)
+        return pick(f"{category.split('  (')[0]}: ", min(len(rows.splitlines()), 24), rows) or ""
+
     return render(binds)
 
 

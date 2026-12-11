@@ -185,5 +185,9 @@ hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), transport("Media
 
 -- ── Help ────────────────────────────────────────────────────────────────────
 -- Generated from this file through `hyprctl binds`, so it cannot list a key
--- that no longer exists. Run `hypr-keys` in a terminal for the same list.
-hl.bind(M .. " + G", hl.dsp.exec_cmd("hypr-keys | fuzzel --dmenu --prompt='Keybinds: ' --lines=40 --width=80"), { description = "Help: show this key list" })
+-- that no longer exists. It opens fuzzel twice rather than once: 94 binds do
+-- not fit on screen (about 36 rows), and fuzzel does not scroll -- the flat
+-- list hid everything below Launchers, which read as "Mod+D is missing". Two
+-- levels do fit: 13 categories, then at most 22 binds in one.
+hl.bind(M .. " + G", hl.dsp.exec_cmd("hypr-keys --menu"),
+  { description = "Help: show this key list" })
