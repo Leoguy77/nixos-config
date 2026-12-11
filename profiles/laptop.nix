@@ -182,6 +182,24 @@
     #
     # Matched by VID/PID so every variant of this key family gets in.
     KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="349e", TAG+="uaccess"
+
+    # Drop the stale scdaemon when the reader enumerates.
+    #
+    # The key is disconnected across suspend/hibernate and comes back with a
+    # new USB device number (journal: "usb 1-3: USB disconnect, device number
+    # 20" on resume, "new full-speed USB device number 23" on the next wake).
+    # scdaemon survives that, still holding a handle to the reader index that
+    # no longer exists, so every later call fails with
+    # "gpg: selecting card failed: General error" / "OpenPGP card not
+    # available" while pcscd lists the reader perfectly well. It stays broken
+    # until someone runs `gpgconf --kill scdaemon` by hand.
+    #
+    # SIGKILL, not SIGTERM: scdaemon ignores TERM (verified on this machine),
+    # and the agent does not care -- it respawns lazily on the next request and
+    # a signature signs correctly straight afterwards. `-x` matches the exact
+    # process name so nothing else is hit. A non-zero exit only logs; udev does
+    # not run RUN through a shell, so there is no `|| true` to add here.
+    ACTION=="add", SUBSYSTEM=="usb", ATTRS{idVendor}=="349e", RUN+="${pkgs.procps}/bin/pkill -KILL -x scdaemon"
   '';
 
   # Revive the touchpad after resuming from hibernation. It comes back dead:
