@@ -76,6 +76,13 @@ let
   hypr-dpms = pkgs.writeShellScriptBin "hypr-dpms" ''
     exec ${pkgs.hyprland}/bin/hyprctl dispatch "hl.dsp.dpms(\"''${1:-toggle}\")"
   '';
+
+  # The key list, printed from `hyprctl binds` so it cannot drift from
+  # binds.lua. The descriptions live on the binds themselves; this only
+  # formats them. Run `hypr-keys` in a terminal, or Mod+G for fuzzel.
+  hypr-keys = pkgs.writeShellScriptBin "hypr-keys" ''
+    exec ${pkgs.python3}/bin/python3 ${./hyprland/keybind-list.py} "$@"
+  '';
 in
 {
   options.modules.home.desktops.hyprland.enable =
@@ -527,6 +534,7 @@ in
       slurp
       satty
       hypr-dpms # the idle daemon's blank/unblank, see the let-block above
+      hypr-keys # `hypr-keys`; also Mod+G. See the let-block above.
     ];
 
     # ── Session services ──────────────────────────────────────────────────

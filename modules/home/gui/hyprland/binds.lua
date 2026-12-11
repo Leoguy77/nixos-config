@@ -17,20 +17,42 @@
 
 local M = "SUPER"
 
+-- Every bind below carries a `description` of the form "Category: what it does".
+-- That is load-bearing, not decoration: `hypr-keys` (Mod+G) reads
+-- `hyprctl binds` and prints them grouped by that category, so a keybind is
+-- defined here and NOWHERE else -- there is no second table to drift out of
+-- date. A bind with no description appears in the list as "(no description)"
+-- rather than vanishing, so a forgotten one is visible instead of silent.
+
+-- Shared option sets. Volume and brightness must keep working on the lock
+-- screen and must ramp while held, which is the `locked`/`repeating` pair
+-- below; media transport is `locked` only (holding skip should not skip five
+-- tracks).
+local function ramp(description)
+  return { locked = true, repeating = true, description = description }
+end
+local function transport(description)
+  return { locked = true, description = description }
+end
+
 -- ── Windows ─────────────────────────────────────────────────────────────────
-hl.bind(M .. " + Q", hl.dsp.window.close())
-hl.bind(M .. " + F", hl.dsp.window.fullscreen({ action = "toggle" }))
-hl.bind(M .. " + V", hl.dsp.window.float({ action = "toggle" }))
-hl.bind(M .. " + P", hl.dsp.window.pseudo())
-hl.bind(M .. " + O", hl.dsp.window.pin())
-hl.bind(M .. " + C", hl.dsp.window.center())
+hl.bind(M .. " + Q", hl.dsp.window.close(), { description = "Windows: close" })
+hl.bind(M .. " + F", hl.dsp.window.fullscreen({ action = "toggle" }), { description = "Windows: fullscreen" })
+hl.bind(M .. " + V", hl.dsp.window.float({ action = "toggle" }), { description = "Windows: float / unfloat" })
+hl.bind(M .. " + P", hl.dsp.window.pseudo(), { description = "Windows: pseudo-tile" })
+
+-- Both only act on a FLOATING window; on a tiled one they are silent no-ops
+-- (pin answers "Window does not qualify to be pinned"). Stated in the
+-- description so the key list does not look broken.
+hl.bind(M .. " + O", hl.dsp.window.pin(), { description = "Windows: pin (floating only)" })
+hl.bind(M .. " + C", hl.dsp.window.center(), { description = "Windows: center (floating only)" })
 
 -- Resize by dragging the border with the mouse, and move by dragging anywhere
 -- with the mod key held. Both are mouse-mode binds, which is why they take a
 -- `{ mouse = true }` options table rather than a key name that looks like
 -- "mouse:272".
-hl.bind(M .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
-hl.bind(M .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
+hl.bind(M .. " + mouse:272", hl.dsp.window.drag(), { mouse = true, description = "Windows: move by dragging" })
+hl.bind(M .. " + mouse:273", hl.dsp.window.resize(), { mouse = true, description = "Windows: resize by dragging" })
 
 -- ── Focus / move / swap ─────────────────────────────────────────────────────
 -- HJKL mirrors vim, and is what the hand already does on this desktop —
@@ -40,25 +62,26 @@ hl.bind(M .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 -- All four arrows are bound, not only Mod+Right: H/J/K already cover
 -- left/down/up, so "the arrows finish the set" means the arrows too, and a
 -- user pressing Mod+Left on a desktop whose H works gets a silent dead key.
-hl.bind(M .. " + H", hl.dsp.focus({ direction = "left" }))
-hl.bind(M .. " + J", hl.dsp.focus({ direction = "down" }))
-hl.bind(M .. " + K", hl.dsp.focus({ direction = "up" }))
-hl.bind(M .. " + left", hl.dsp.focus({ direction = "left" }))
-hl.bind(M .. " + down", hl.dsp.focus({ direction = "down" }))
-hl.bind(M .. " + up", hl.dsp.focus({ direction = "up" }))
-hl.bind(M .. " + right", hl.dsp.focus({ direction = "right" }))
+hl.bind(M .. " + H", hl.dsp.focus({ direction = "left" }), { description = "Focus: left" })
+hl.bind(M .. " + J", hl.dsp.focus({ direction = "down" }), { description = "Focus: down" })
+hl.bind(M .. " + K", hl.dsp.focus({ direction = "up" }), { description = "Focus: up" })
+hl.bind(M .. " + left", hl.dsp.focus({ direction = "left" }), { description = "Focus: left" })
+hl.bind(M .. " + down", hl.dsp.focus({ direction = "down" }), { description = "Focus: down" })
+hl.bind(M .. " + up", hl.dsp.focus({ direction = "up" }), { description = "Focus: up" })
+hl.bind(M .. " + right", hl.dsp.focus({ direction = "right" }), { description = "Focus: right" })
 
-hl.bind(M .. " + SHIFT + H", hl.dsp.window.swap({ direction = "left" }))
-hl.bind(M .. " + SHIFT + J", hl.dsp.window.swap({ direction = "down" }))
-hl.bind(M .. " + SHIFT + K", hl.dsp.window.swap({ direction = "up" }))
-hl.bind(M .. " + SHIFT + L", hl.dsp.window.swap({ direction = "right" }))
+hl.bind(M .. " + SHIFT + H", hl.dsp.window.swap({ direction = "left" }), { description = "Move: swap with window left" })
+hl.bind(M .. " + SHIFT + J", hl.dsp.window.swap({ direction = "down" }), { description = "Move: swap with window down" })
+hl.bind(M .. " + SHIFT + K", hl.dsp.window.swap({ direction = "up" }), { description = "Move: swap with window up" })
+hl.bind(M .. " + SHIFT + L", hl.dsp.window.swap({ direction = "right" }), { description = "Move: swap with window right" })
 
 -- Arrow keys repeat: `repeating` keeps the dispatcher firing while held, which
 -- is the difference between nudging a window 10px and holding to resize it.
-hl.bind(M .. " + SHIFT + left", hl.dsp.window.resize({ x = -10, y = 0 }), { repeating = true })
-hl.bind(M .. " + SHIFT + right", hl.dsp.window.resize({ x = 10, y = 0 }), { repeating = true })
-hl.bind(M .. " + SHIFT + up", hl.dsp.window.resize({ x = 0, y = -10 }), { repeating = true })
-hl.bind(M .. " + SHIFT + down", hl.dsp.window.resize({ x = 0, y = 10 }), { repeating = true })
+-- Tiled windows do not resize -- these need Mod+V first, same as pin/center.
+hl.bind(M .. " + SHIFT + left", hl.dsp.window.resize({ x = -10, y = 0 }), { repeating = true, description = "Resize: narrower" })
+hl.bind(M .. " + SHIFT + right", hl.dsp.window.resize({ x = 10, y = 0 }), { repeating = true, description = "Resize: wider" })
+hl.bind(M .. " + SHIFT + up", hl.dsp.window.resize({ x = 0, y = -10 }), { repeating = true, description = "Resize: shorter" })
+hl.bind(M .. " + SHIFT + down", hl.dsp.window.resize({ x = 0, y = 10 }), { repeating = true, description = "Resize: taller" })
 
 -- ── Workspaces ──────────────────────────────────────────────────────────────
 -- Nine numbered workspaces on the top row, with Mod+SHIFT sending a window to
@@ -66,8 +89,12 @@ hl.bind(M .. " + SHIFT + down", hl.dsp.window.resize({ x = 0, y = 10 }), { repea
 -- where you are; without it Hyprland drags the view along and you lose the
 -- window you were working in.
 for i = 1, 9 do
-  hl.bind(M .. " + " .. i, hl.dsp.focus({ workspace = i }))
-  hl.bind(M .. " + SHIFT + " .. i, hl.dsp.window.move({ workspace = i, follow = false }))
+  hl.bind(M .. " + " .. i, hl.dsp.focus({ workspace = i }), {
+    description = "Workspaces: go to " .. i,
+  })
+  hl.bind(M .. " + SHIFT + " .. i, hl.dsp.window.move({ workspace = i, follow = false }), {
+    description = "Workspaces: send window to " .. i,
+  })
 end
 
 -- Mod+D is the launcher, as it is in niri, so the previous/next pair sits on
@@ -81,33 +108,33 @@ end
 -- verified: five dispatches, the active workspace never moved. `+1` creates the
 -- next workspace and moves to it, which is what niri's focus-workspace-down
 -- does.
-hl.bind(M .. " + U", hl.dsp.focus({ workspace = "+1" }))
-hl.bind(M .. " + I", hl.dsp.focus({ workspace = "-1" }))
-hl.bind(M .. " + SHIFT + U", hl.dsp.window.move({ workspace = "+1", follow = false }))
-hl.bind(M .. " + SHIFT + I", hl.dsp.window.move({ workspace = "-1", follow = false }))
+hl.bind(M .. " + U", hl.dsp.focus({ workspace = "+1" }), { description = "Workspaces: next" })
+hl.bind(M .. " + I", hl.dsp.focus({ workspace = "-1" }), { description = "Workspaces: previous" })
+hl.bind(M .. " + SHIFT + U", hl.dsp.window.move({ workspace = "+1", follow = false }), { description = "Workspaces: send window to next" })
+hl.bind(M .. " + SHIFT + I", hl.dsp.window.move({ workspace = "-1", follow = false }), { description = "Workspaces: send window to previous" })
 
 -- Scratchpad. Mod+W toggles it into view; the workspace is declared as
 -- special:magic in config.lua so it has its own gaps rather than inheriting the
 -- tiled ones.
-hl.bind(M .. " + W", hl.dsp.workspace.toggle_special("magic"))
-hl.bind(M .. " + SHIFT + W", hl.dsp.window.move({ workspace = "special:magic", follow = false }))
+hl.bind(M .. " + W", hl.dsp.workspace.toggle_special("magic"), { description = "Scratchpad: show / hide" })
+hl.bind(M .. " + SHIFT + W", hl.dsp.window.move({ workspace = "special:magic", follow = false }), { description = "Scratchpad: send window to it" })
 
 -- ── Session ─────────────────────────────────────────────────────────────────
 -- Mod+M rather than Mod+Shift+Q: the letter is what wlogout's "logout" button
 -- is, and it is one key away from the lock. Both go through wlogout in the
 -- power menu case, so an accidental exit is not one keypress away.
-hl.bind(M .. " + M", hl.dsp.exit())
-hl.bind(M .. " + L", hl.dsp.exec_cmd("hyprlock"))
-hl.bind(M .. " + SHIFT + E", hl.dsp.exec_cmd("wlogout -b 6"))
+hl.bind(M .. " + M", hl.dsp.exit(), { description = "Session: log out" })
+hl.bind(M .. " + L", hl.dsp.exec_cmd("hyprlock"), { description = "Session: lock screen" })
+hl.bind(M .. " + SHIFT + E", hl.dsp.exec_cmd("wlogout -b 6"), { description = "Session: power menu" })
 
 -- ── Launchers ───────────────────────────────────────────────────────────────
-hl.bind(M .. " + T", hl.dsp.exec_cmd("kitty"))
-hl.bind(M .. " + Return", hl.dsp.exec_cmd("kitty"))
-hl.bind(M .. " + D", hl.dsp.exec_cmd("fuzzel"))
+hl.bind(M .. " + T", hl.dsp.exec_cmd("kitty"), { description = "Launchers: terminal" })
+hl.bind(M .. " + Return", hl.dsp.exec_cmd("kitty"), { description = "Launchers: terminal" })
+hl.bind(M .. " + D", hl.dsp.exec_cmd("fuzzel"), { description = "Launchers: app launcher" })
 -- `-t` opens the control centre; `-d` toggles do-not-disturb; `-C` clears.
-hl.bind(M .. " + N", hl.dsp.exec_cmd("swaync-client -t"))
-hl.bind(M .. " + SHIFT + N", hl.dsp.exec_cmd("swaync-client -d"))
-hl.bind(M .. " + SHIFT + C", hl.dsp.exec_cmd("swaync-client -C"))
+hl.bind(M .. " + N", hl.dsp.exec_cmd("swaync-client -t"), { description = "Notifications: control centre" })
+hl.bind(M .. " + SHIFT + N", hl.dsp.exec_cmd("swaync-client -d"), { description = "Notifications: do not disturb" })
+hl.bind(M .. " + SHIFT + C", hl.dsp.exec_cmd("swaync-client -C"), { description = "Notifications: clear all" })
 
 -- Clipboard history. The picker is fuzzel in dmenu mode reading `cliphist
 -- list`, and the chosen line goes back through `cliphist decode` into wl-copy.
@@ -119,7 +146,8 @@ hl.bind(
   M .. " + X",
   hl.dsp.exec_cmd(
     "cliphist list | fuzzel --dmenu --prompt='Clipboard: ' --width=60 | cliphist decode | wl-copy"
-  )
+  ),
+  { description = "Clipboard: history picker" }
 )
 
 -- Region screenshot you can mark up before sending. slurp picks the region,
@@ -129,7 +157,8 @@ hl.bind(
   M .. " + SHIFT + S",
   hl.dsp.exec_cmd(
     "grim -g \"$(slurp)\" - | satty --filename - --copy-command wl-copy --actions-on-enter save-to-clipboard,exit"
-  )
+  ),
+  { description = "Screenshot: region, then annotate" }
 )
 
 -- ── Media / brightness ──────────────────────────────────────────────────────
@@ -137,21 +166,24 @@ hl.bind(
 -- full replacement for wpctl/brightnessctl, not an add-on: pairing it with them
 -- would move the volume twice per press.
 --
--- `locked = true` because volume and brightness should still work on a locked
--- screen; `repeating = true` so holding the key ramps instead of stepping once.
-local volume = { locked = true, repeating = true }
-hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("swayosd-client --output-volume raise"), volume)
-hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("swayosd-client --output-volume lower"), volume)
-hl.bind("XF86AudioMute", hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"), volume)
-hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("swayosd-client --input-volume mute-toggle"), volume)
-hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("swayosd-client --brightness raise"), volume)
-hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("swayosd-client --brightness lower"), volume)
+-- The `ramp`/`transport` helpers at the top of this file carry
+-- `locked`/`repeating`; only the description differs per key.
+hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("swayosd-client --output-volume raise"), ramp("Media"))
+hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("swayosd-client --output-volume lower"), ramp("Media"))
+hl.bind("XF86AudioMute", hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"), ramp("Media"))
+hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("swayosd-client --input-volume mute-toggle"), ramp("Media"))
+hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("swayosd-client --brightness raise"), ramp("Media"))
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("swayosd-client --brightness lower"), ramp("Media"))
 
 -- Media transport goes straight to playerctl: it has no OSD, and swayosd's
 -- player bar needs `--player all|auto`, which is a behaviour change nobody
 -- asked for. Locked so a track can be skipped without unlocking.
-local media = { locked = true }
-hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), media)
-hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), media)
-hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), media)
-hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), media)
+hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), transport("Media"))
+hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), transport("Media"))
+hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), transport("Media"))
+hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), transport("Media"))
+
+-- ── Help ────────────────────────────────────────────────────────────────────
+-- Generated from this file through `hyprctl binds`, so it cannot list a key
+-- that no longer exists. Run `hypr-keys` in a terminal for the same list.
+hl.bind(M .. " + G", hl.dsp.exec_cmd("hypr-keys | fuzzel --dmenu --prompt='Keybinds: ' --lines=40 --width=80"), { description = "Help: show this key list" })
