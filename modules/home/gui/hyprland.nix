@@ -388,8 +388,9 @@ in
             activated = coffee;
             deactivated = coffee;
           };
-          "tooltip-format-activated" = "Idle inhibited";
-          "tooltip-format-deactivated" = "Idle active";
+          "tooltip-format-activated" =
+            "<b>Presentation mode</b>\n<span color='#6c7086'>Idle inhibited</span>";
+          "tooltip-format-deactivated" = "<b>Presentation mode</b>\n<span color='#6c7086'>Idle active</span>";
         };
 
         # Plain numbers, not icons: every workspace glyph set needs a font that
@@ -401,6 +402,23 @@ in
           format = "{id}";
           on-click = "activate";
           all-outputs = true;
+          # The bar shows a bare number; the tooltip names the workspace and
+          # lists its windows. `default` covers every id and `empty` overrides
+          # it for workspaces with no windows, since an empty `{windows}` would
+          # leave a blank line.
+          #
+          # The window list only exists once `window-rewrite` is set: the
+          # module returns early from populateWindowRewriteConfig when that key
+          # is missing (workspaces.cpp:799), so `window-rewrite-default` alone
+          # is silently ignored and `{windows}` stays empty. One catch-all rule
+          # is enough; `?` is what an unmatched window would otherwise print.
+          "window-rewrite" = {
+            "class<.*>" = "{class}";
+          };
+          tooltips = {
+            default = "<b>Workspace {id}</b>\n<span color='#6c7086'>{windows}</span>";
+            empty = "<b>Workspace {id}</b>\n<span color='#6c7086'>empty</span>";
+          };
 
           # Nine, because binds.lua binds 1-9. Without this the bar shows only
           # workspaces that exist, so it would grow and shrink as windows come
@@ -414,11 +432,17 @@ in
           format = "{title}";
           max-length = 70;
           separate-outputs = false;
+          # The bar clips the title, so the tooltip is the only place the full
+          # one is readable. Without this it falls back to the formatted label,
+          # i.e. the clipped text again.
+          tooltip-format = "<b>{title}</b>\n<span color='#6c7086'>{class}</span>";
         };
 
         clock = {
           format = "{:%H:%M}";
-          tooltip-format = "<tt>{calendar}</tt>";
+          # The calendar already marks today and dims the other weeks; the
+          # header just names the month being shown.
+          tooltip-format = "<b>{:%A, %d %B}</b>\n<tt>{calendar}</tt>";
           calendar = {
             mode = "month";
             mode-mon-col = 3;
@@ -469,7 +493,11 @@ in
           format-ethernet = "${ethernet}  {ifname}";
           format-linked = "${ethernet}  {ifname}";
           format-disconnected = wifi-off;
-          tooltip-format = "{ifname}\n{ipaddr}/{cidr}\n{essid}";
+          tooltip-format = "<b>{essid}</b>\n<span color='#89dceb'>{ipaddr}/{cidr}</span>\n<span color='#6c7086'>{ifname} · {signalStrength}% · {linkSpeed}</span>";
+          "tooltip-format-ethernet" =
+            "<b>{ifname}</b>\n<span color='#89dceb'>{ipaddr}/{cidr}</span>\n<span color='#6c7086'>{linkSpeed}</span>";
+          "tooltip-format-disconnected" =
+            "<b>Disconnected</b>\n<span color='#6c7086'>Click to open the connection editor</span>";
           on-click = "nm-connection-editor";
         };
 
@@ -478,7 +506,7 @@ in
           format-disabled = bluetooth-off;
           format-off = bluetooth-off;
           format-connected = "${bluetooth}  {device_alias}";
-          tooltip-format = "{controller_alias}\t  {num_connections} connected";
+          tooltip-format = "<b>{controller_alias}</b>\n<span color='#6c7086'>{num_connections} connected</span>";
         };
 
         # Scroll goes through swayosd-client, like the keyboard media keys, so
@@ -496,6 +524,7 @@ in
             ];
           };
           scroll-step = 2;
+          tooltip-format = "<b>{volume}%</b>\n<span color='#6c7086'>{desc}</span>";
           on-click = "pavucontrol";
           on-scroll-up = "swayosd-client --output-volume raise";
           on-scroll-down = "swayosd-client --output-volume lower";
@@ -518,7 +547,7 @@ in
           format-plugged = "${plugged}  {capacity}%";
           format-full = "${plugged}  {capacity}%";
           format-icons = battery-icons;
-          tooltip-format = "{time}\n{power:.1f} W";
+          tooltip-format = "<b>{capacity}%</b>  <span color='#a6adc8'>{time}</span>\n<span color='#6c7086'>drawing {power:.1f} W</span>";
         };
       };
 
@@ -702,6 +731,28 @@ in
         #tray > .needs-attention {
           -gtk-icon-effect: highlight;
           background: rgba(243, 139, 168, 0.35);
+        }
+
+        /* Tooltips are GTK popup windows, not part of the bar, but waybar
+           registers its CSS provider for the whole screen
+           (src/client.cpp:274), so these selectors reach them. Without this
+           block every tooltip is GTK's default: a flat black box with tight
+           3px padding and no border. */
+        tooltip {
+          background: rgba(24, 24, 37, 0.98);
+          border: 1px solid rgba(137, 180, 250, 0.45);
+          border-radius: 10px;
+        }
+
+        tooltip label {
+          color: #cdd6f4;
+          padding: 8px 12px;
+        }
+
+        /* First line of every module tooltip is bold; keeping it the accent
+           colour means the eye lands on the value, not the label. */
+        tooltip label b {
+          color: #89b4fa;
         }
       '';
     };

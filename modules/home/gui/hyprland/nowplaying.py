@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+from html import escape
 
 PLAY = "\uf04b"
 PAUSE = "\uf04c"
@@ -32,7 +33,7 @@ GAP = "   "  # blank space between the end and the wrapped start
 FORMAT = "{{status}}\x1f{{artist}}\x1f{{title}}"
 
 lock = threading.Lock()
-meta = {"label": "", "status": "Stopped", "changed": False}
+meta = {"label": "", "status": "Stopped", "changed": False, "tooltip": ""}
 
 
 def follow():
@@ -56,6 +57,20 @@ def follow():
             status, artist, title = parts
             with lock:
                 meta["label"] = SEPARATOR.join(p for p in (title, artist) if p)
+                # The bar keeps one line, so the tooltip is where the full
+                # credit goes. Markup, not plain text: waybar parses every
+                # tooltip as markup (src/modules/custom.cpp:289-290). The parts
+                # are escaped here because a title is arbitrary text -- an
+                # unescaped `&` in "Simon & Garfunkel" would make the markup
+                # unparseable and blank the module.
+                meta["tooltip"] = "\n".join(
+                    p
+                    for p in (
+                        f"<b>{escape(title)}</b>" if title else "",
+                        f"<span color='#6c7086'>{escape(artist)}</span>" if artist else "",
+                    )
+                    if p
+                )
                 meta["status"] = status
                 meta["changed"] = True
 
@@ -76,6 +91,7 @@ def main():
     while True:
         with lock:
             label, status = meta["label"], meta["status"]
+            tooltip = meta["tooltip"]
             changed, meta["changed"] = meta["changed"], False
 
         if changed:
@@ -100,8 +116,11 @@ def main():
 
             emit(
                 {
-                    "text": f"{PAUSE if paused else PLAY}  {shown}",
-                    "tooltip": label,
+                    # Escaped after windowing, never before: escaping first
+                    # would let the window slice cut an entity in half
+                    # ("&am" + "p;"), which is the same broken markup.
+                    "text": f"{PAUSE if paused else PLAY}  {escape(shown)}",
+                    "tooltip": tooltip,
                     "class": "paused" if paused else "playing",
                 }
             )

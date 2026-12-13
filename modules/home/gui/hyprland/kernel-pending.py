@@ -74,12 +74,10 @@ def main():
     print(json.dumps({
         "text": installed,
         "alt": "pending",
-        # A real CR, not the two characters `\r`: json.dumps turns a CR into the
-        # `\r` escape, which is the form waybar's man page asks for as a
-        # tooltip line break (waybar-custom.5, RETURN-TYPE). A literal
-        # backslash-r survives the JSON parse and prints as "\r" in the
-        # tooltip -- only when a reboot is pending, i.e. the one time it is read.
-        "tooltip": f"Reboot to apply {installed}\rRunning {running}",
+        # Markup with a real newline: waybar parses every tooltip as markup
+        # (custom.cpp:289-290) and the JSON parser turns `\n` into an actual
+        # line break, which the same file renders as two lines.
+        "tooltip": f"<b>Reboot to apply {installed}</b>\n<span color='#6c7086'>Running {running}</span>",
         "class": "pending",
     }))
 
