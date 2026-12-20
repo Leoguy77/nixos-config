@@ -173,6 +173,36 @@ jobs:
           purge-last-accessed: P7D
           purge-primary-key: never
 
+      # Only the servers need this, because only they build from source: the
+      # role uses nixpkgs-small, which Hydra does not build, so its packages
+      # are not on cache.nixos.org and get compiled here. Desktops use
+      # nixpkgs, whose closure Hydra has already built, so those tests never
+      # run on this runner.
+      #
+      # Ubuntu 24.04+ ships kernel.apparmor_restrict_unprivileged_userns=1. It
+      # grants a new user namespace but strips its capabilities, so a test that
+      # writes /proc/self/setgroups inside the build sandbox gets EPERM. zram-
+      # generator's guard only expects unshare() itself to fail, so it panics
+      # instead of skipping. Nothing on NixOS sets this knob, which is why the
+      # same derivation builds on the hosts. Precedent: NixOS/nix's own CI does
+      # exactly this (ci.yml), as does Bad3r/nixos for ubuntu-26.04.
+      - name: Allow user namespaces in builds
+        run: |
+          knob=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ ! -e "$knob" ]; then
+            echo "$knob absent, nothing to lift"
+            exit 0
+          fi
+          if [ "$(<"$knob")" = 0 ]; then
+            echo "$knob already 0"
+            exit 0
+          fi
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          if [ "$(<"$knob")" != 0 ]; then
+            echo "::error::$knob still 1"
+            exit 1
+          fi
+
       - name: Build every server host
         env:
           HOSTS: ${{ needs.update.outputs.servers }}
