@@ -54,7 +54,7 @@ jobs:
       desktops: ${{ steps.list.outputs.desktops }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
 
       - run: nix flake update
 
@@ -119,14 +119,27 @@ jobs:
     # Hosts still come from the flake, never a list here.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      # Upstream Nix, not Determinate. Determinate Nix 3.25.0 (2026-12-10) added
+      # a `provenance` column to the store DB's ValidPaths table; upstream Nix has
+      # 9 columns and always will, because the PR adding it (NixOS/nix#11749) has
+      # been open since 2024 without merging. cache-nix-action's merge script
+      # declares ValidPaths by hand with those 9 columns and copies rows in with
+      # `select *`, so it dies on 10 columns: "table ValidPaths has 9 columns but
+      # 10 values were supplied" (#372, unfixed upstream). Upstream Nix is the
+      # schema that script is tested against.
+      #
+      # This also pins the version: the action bundles Nix 2.36.1 and verifies the
+      # installer's SHA-256, so it only changes when this line does. Determinate's
+      # installer follows a moving `stable` channel, which is how it broke a
+      # workflow nobody touched.
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           # keep-outputs: a .drv in the store then protects its output from gc.
           # Rooting the toplevels is not enough on its own -- that only keeps
           # their RUNTIME closure, and formatelf-0.2.2 is a build-time input of
           # pi, absent from all three outputs' closures. Measured: with --out-link
           # alone, gc still deleted formatelf-0.2.2 while pi-1.5.2 survived.
-          extra-conf: keep-outputs = true
+          extra_nix_config: keep-outputs = true
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -187,9 +200,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
-          extra-conf: keep-outputs = true
+          extra_nix_config: keep-outputs = true
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
