@@ -40,6 +40,43 @@ let
       ${lib.concatMapStrings (arg: "-o ${lib.escapeShellArg arg} ") resticExtraOptions}\
       "$@"
   '';
+
+  # Block until the repository host resolves.
+  #
+  # restic resolves its sftp host itself, so a cold resolver fails the whole
+  # run with `ssh: Could not resolve hostname`. That is not hypothetical: with
+  # `Persistent = true` systemd fires the missed backup the instant the machine
+  # wakes, and systemd-resolved has just flushed its cache ("Clock change
+  # detected"), so DNS is not up yet. `After=network-online.target` cannot help
+  # -- that target stays "reached" across suspend and guarantees nothing on the
+  # wake path.
+  #
+  # Observed on this host: resume from S4 at 14:17:41, restic at 14:17:42,
+  # `Could not resolve hostname`. The same thing stranded the check and prune
+  # units in auto-restart for 42 hours, because a failed oneshot that never
+  # gets its retry looks like a stuck unit.
+  #
+  # Bounded rather than infinite: 30 attempts over two and a half minutes, then
+  # give up and let the timer try again tomorrow. A repository that has been
+  # gone for hours is a different problem and should not hold the unit open.
+  resticWaitForHost = pkgs.writeShellScript "restic-wait-for-host" ''
+    set -eu
+    host=$(printf '%s' "$RESTIC_REPOSITORY" | sed -e 's|^[a-z+]*://||' -e 's|^[^@]*@||' -e 's|/.*$||' -e 's|:[0-9]*$||')
+    # A local repository (no sftp:// prefix) has nothing to resolve.
+    case "$RESTIC_REPOSITORY" in
+      sftp://*) ;;
+      *) exit 0 ;;
+    esac
+    for i in $(seq 30); do
+      if ${pkgs.getent}/bin/getent hosts "$host" >/dev/null 2>&1; then
+        exit 0
+      fi
+      echo "waiting for $host to resolve ($i/30)" >&2
+      sleep 5
+    done
+    echo "ERROR: $host still does not resolve after 150s; giving up." >&2
+    exit 1
+  '';
 in
 {
   options.modules.backup = {
@@ -314,6 +351,7 @@ in
             fi
           done
         ''
+        + "${resticWaitForHost}\n"
         + lib.optionalString cfg.unlockBeforeBackup "${resticMaintenance} unlock || true\n"
         + lib.optionalString (cfg.backupPrepareCommand != null) cfg.backupPrepareCommand;
 
@@ -377,6 +415,7 @@ in
         # that was decided but not applied.
         ExecStart = pkgs.writeShellScript "restic-prune" ''
           set -eu
+          ${resticWaitForHost}
           ${resticMaintenance} unlock || true
           ${resticMaintenance} forget ${lib.concatStringsSep " " cfg.pruneOpts}
           ${resticMaintenance} prune
@@ -412,7 +451,11 @@ in
       environment = config.systemd.services.restic-backups-system.environment;
       serviceConfig = {
         Type = "oneshot";
-        ExecStart = "${resticMaintenance} check ${lib.concatStringsSep " " cfg.checkOpts}";
+        ExecStart = pkgs.writeShellScript "restic-check" ''
+          set -eu
+          ${resticWaitForHost}
+          exec ${resticMaintenance} check ${lib.concatStringsSep " " cfg.checkOpts}
+        '';
         CacheDirectory = "restic-backups-system";
         CacheDirectoryMode = "0700";
         # A check downloads real pack data, so it can fail on a flaky link just
