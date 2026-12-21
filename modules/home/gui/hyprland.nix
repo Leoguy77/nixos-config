@@ -112,6 +112,15 @@ let
     export PATH="${pkgs.playerctl}/bin:$PATH"
     exec ${pkgs.python3}/bin/python3 ${./hyprland/nowplaying.py}
   '';
+
+  # Notification bell. swaync is already the notification daemon here, so this
+  # only reads its state -- `swaync-client -s` streams count and dnd together,
+  # which is what makes the DND state showable at all (`-swb` carries no DND).
+  # Put on PATH for the same reason as playerctl above: the script shells out.
+  notifications = pkgs.writeShellScriptBin "notifications" ''
+    export PATH="${pkgs.swaynotificationcenter}/bin:$PATH"
+    exec ${pkgs.python3}/bin/python3 ${./hyprland/notifications.py}
+  '';
 in
 {
   options.modules.home.desktops.hyprland.enable =
@@ -296,6 +305,7 @@ in
         modules-right = [
           "custom/kernel-pending"
           "group/indicators"
+          "custom/notifications"
           "tray"
           "network"
           "bluetooth"
@@ -336,6 +346,19 @@ in
           on-click = "playerctl play-pause";
           on-click-right = "playerctl next";
           "on-click-middle" = "playerctl previous";
+        };
+
+        # Prints one JSON line whenever swaync's state changes, so like
+        # custom/nowplaying there is deliberately no `interval`. Always shown,
+        # even with nothing pending: it is the only control for Do Not
+        # Disturb, so hiding it at zero notifications would leave no way to
+        # switch DND on again once it is off.
+        "custom/notifications" = {
+          exec = "${notifications}/bin/notifications";
+          "exec-on-event" = false;
+          return-type = "json";
+          on-click = "swaync-client -t";
+          on-click-right = "swaync-client -d";
         };
 
         # Reads the PipeWire registry directly (the binary links libpipewire),
@@ -489,7 +512,10 @@ in
         # address), ethernet, wifi. Icons are Nerd Font codepoints confirmed
         # present in nerd-fonts.symbols-only.
         network = {
-          format-wifi = "${wifi}  {essid}";
+          # Icon only. The SSID is longer than everything else on the bar put
+          # together and you already know which network you are on; it is in
+          # the tooltip for the once a month the name actually matters.
+          format-wifi = wifi;
           format-ethernet = "${ethernet}  {ifname}";
           format-linked = "${ethernet}  {ifname}";
           format-disconnected = wifi-off;
@@ -659,6 +685,24 @@ in
         }
 
         #custom-nowplaying.paused {
+          color: #6c7086;
+        }
+
+        /* A waiting notification is information, not a warning: the accent
+           blue the bar already uses for the active workspace. */
+        #custom-notifications.waiting {
+          color: #89b4fa;
+        }
+
+        /* DND is a mode you left switched on and may have forgotten about, so
+           it reads as muted rather than as a count. */
+        #custom-notifications.dnd {
+          color: #6c7086;
+        }
+
+        /* An idle bell has to be findable without competing with the modules
+           that carry a live value. */
+        #custom-notifications.quiet {
           color: #6c7086;
         }
 

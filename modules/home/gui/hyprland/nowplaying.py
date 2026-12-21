@@ -24,7 +24,7 @@ PLAY = "\uf04b"
 PAUSE = "\uf04c"
 SEPARATOR = " - "
 
-WIDTH = 26  # characters visible at once
+WIDTH = 20  # characters visible at once
 STEP = 0.45  # seconds between scroll steps
 HOLD = 8  # ticks to linger at the start before scrolling again
 GAP = "   "  # blank space between the end and the wrapped start
