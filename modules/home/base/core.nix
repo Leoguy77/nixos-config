@@ -47,6 +47,9 @@ in
       # Development
       lazygit
       delta
+      # prek runs this repo's pre-commit hooks. .git/hooks resolves it from PATH
+      # when the store path pinned at install time has been garbage-collected.
+      prek
       uv # provides uvx — Python tool runner for MCP servers (e.g. mcp-nixos)
       python3 # base interpreter uv/uvx and pip tools use
 
