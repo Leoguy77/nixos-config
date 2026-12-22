@@ -145,14 +145,19 @@ jobs:
         with:
           name: flake-lock
 
+      - id: store-db-schema
+        run: |
+          schema=$(sqlite3 /nix/var/nix/db/db.sqlite '.schema' | sha256sum | cut -d' ' -f1)
+          echo "hash=$schema" >> "$GITHUB_OUTPUT"
+
       # Restore before building so the slow non-upstream paths are already here.
       #
-      # The key is the lock hash, so there is one entry per role and it is only
-      # rewritten when the lock moves. That is deliberate, but it means the very
-      # first save is the only save: the action logs `Not collecting garbage. /
-      # Not saving a new cache.` on every later run (its own docs: "this input
-      # has no effect if primary-key hit occurs when starting to save"). So the
-      # GC below must not eat what we want cached, or it is eaten permanently.
+      # Include the store DB schema in the key and restore prefix: Nix upgrades
+      # can change it, and cache-nix-action cannot merge incompatible schemas.
+      # There is one entry per role and lock/schema pair; the first save is the
+      # only save for each key (the action skips saving on a primary-key hit).
+      # So the GC below must not eat what we want cached, or it is eaten
+      # permanently.
       #
       # It did. `nix build --no-link` creates no GC roots, so the 3G cap made
       # `nix store gc` delete the build results in the same step that was about
@@ -162,8 +167,8 @@ jobs:
       # the cap is above the closure of the role it caches.
       - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
-          primary-key: nix-${{ runner.os }}-servers-${{ hashFiles('flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-servers-
+          primary-key: nix-${{ runner.os }}-servers-${{ steps.store-db-schema.outputs.hash }}-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-servers-${{ steps.store-db-schema.outputs.hash }}-
           # stock nixpkgs paths are a fast re-download from cache.nixos.org; only
           # the non-upstream ones (pi-1.5.2 188 MiB, formatelf-0.2.2 48 MiB) are
           # worth the repo's 10 GB cache budget
@@ -238,10 +243,15 @@ jobs:
         with:
           name: flake-lock
 
+      - id: store-db-schema
+        run: |
+          schema=$(sqlite3 /nix/var/nix/db/db.sqlite '.schema' | sha256sum | cut -d' ' -f1)
+          echo "hash=$schema" >> "$GITHUB_OUTPUT"
+
       - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
-          primary-key: nix-${{ runner.os }}-desktops-${{ hashFiles('flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-desktops-
+          primary-key: nix-${{ runner.os }}-desktops-${{ steps.store-db-schema.outputs.hash }}-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-desktops-${{ steps.store-db-schema.outputs.hash }}-
           gc-max-store-size-linux: 6G
           purge: true
           purge-prefixes: nix-${{ runner.os }}-desktops-
