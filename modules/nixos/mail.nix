@@ -511,14 +511,28 @@ in
         "${cfg.webmailHostname}" = {
           enableACME = true;
           forceSSL = true;
-          # Roundcube's module owns the php-fpm pool and the webroot; the vhost
-          # is left to it (see services.roundcube below), including its
-          # `location /`, which sets Cache-Control and therefore drops every
-          # inherited add_header. Headers are added per location below instead
-          # — putting them at server level is rejected by nginx's config
-          # validator (gixy: `add_header_redefinition`).
+          # Roundcube's module owns the php-fpm pool, the webroot and the
+          # `location /` that sets Cache-Control. Any add_header in a location
+          # replaces the inherited set, so server-level headers alone would be
+          # dropped there.
+          #
+          # Do NOT re-declare roundcube's php location to attach headers: the
+          # key is the module's private business and it has already changed
+          # once (`~* \.php(/|$)` -> `~* ^.*\.php(/|$)` in nixpkgs 6303457f).
+          # Declaring the old key creates a second regex location with headers
+          # but no fastcgi_pass; nginx takes the first match, so PHP was served
+          # as static text (source disclosure) and gixy failed the build with
+          # `unanchored_regex`.
+          #
+          # Server level covers roundcube's php handler, which sets no
+          # add_header and so inherits all of these. `location /` sets
+          # Cache-Control, and any add_header there replaces the whole inherited
+          # set - so the same headers are repeated inside it below. Repeating
+          # the complete set is what keeps gixy's `add_header_redefinition`
+          # quiet on both gixy 0.1.21 and 0.13: it only fires when a nested
+          # block actually drops a parent header, and here nothing is dropped.
+          extraConfig = secHeaders;
           locations."/".extraConfig = lib.mkAfter secHeaders;
-          locations."~* \\.php(/|$)".extraConfig = lib.mkAfter secHeaders;
         };
       }
       # Each autoconfig name gets its own vhost and certificate, served from one
