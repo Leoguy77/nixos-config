@@ -231,11 +231,11 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1798278433,
-        "narHash": "sha256-Kkm+fvNEN2YD9tlV47km9i1/Z8gh3kL16UU4VViWo8A=",
+        "lastModified": 1798320849,
+        "narHash": "sha256-UjbBi98uQ/a+ml1+Ud8aw7erUfstp3QFAiHQFySriag=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "45e671b5e57bf058ad326399fb0d4ce017494d03",
+        "rev": "f20c0b0cee7b1b762725e4561d785c9005d72717",
         "type": "github"
       },
       "original": {
@@ -339,11 +339,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798282800,
-        "narHash": "sha256-UwB3o3yrwpTlV5gCpB6mSvfE1hsm2gSFaGRk5iCrDD0=",
+        "lastModified": 1798305168,
+        "narHash": "sha256-J0Z/3fhkFB+cmbgDMh6KH0cxj8yWeRskmMmbuRfrYUg=",
         "owner": "Leoguy77",
         "repo": "pi-packages.nix",
-        "rev": "bbd515004e1a52b001c8642dc314a7fd98990c9e",
+        "rev": "55005c97a185dbe6df504929fd56dd39b24fea37",
         "type": "github"
       },
       "original": {
