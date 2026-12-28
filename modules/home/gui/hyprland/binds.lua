@@ -2,7 +2,7 @@
 --
 -- The set is niri's, translated: Mod+T terminal, Mod+D launcher, Mod+L lock,
 -- Mod+N notifications, Mod+X clipboard, Mod+Shift+S screenshot, Mod+Shift+E
--- power menu, the XF86 media keys through swayosd-client, and the
+-- power menu, the XF86 media keys through wayle's own audio commands, and the
 -- focus/move/workspace keys on the right-hand cluster (H J K for
 -- left/down/up, matching vim; L is the lock key, so right is Mod+Right).
 --
@@ -131,10 +131,12 @@ hl.bind(M .. " + SHIFT + E", hl.dsp.exec_cmd("wlogout -b 6"), { description = "S
 hl.bind(M .. " + T", hl.dsp.exec_cmd("kitty"), { description = "Launchers: terminal" })
 hl.bind(M .. " + Return", hl.dsp.exec_cmd("kitty"), { description = "Launchers: terminal" })
 hl.bind(M .. " + D", hl.dsp.exec_cmd("fuzzel"), { description = "Launchers: app launcher" })
--- `-t` opens the control centre; `-d` toggles do-not-disturb; `-C` clears.
-hl.bind(M .. " + N", hl.dsp.exec_cmd("swaync-client -t"), { description = "Notifications: control centre" })
-hl.bind(M .. " + SHIFT + N", hl.dsp.exec_cmd("swaync-client -d"), { description = "Notifications: do not disturb" })
-hl.bind(M .. " + SHIFT + C", hl.dsp.exec_cmd("swaync-client -C"), { description = "Notifications: clear all" })
+-- Do-not-disturb and clear-all stay on keys; the notification LIST moved to the
+-- bar's bell module, because wayle exposes no CLI or D-Bus method to open a
+-- dropdown -- clicking the module is the only door to it. Mod+N was that list,
+-- so it now toggles DND and Shift+Mod+N clears, which keeps both reachable.
+hl.bind(M .. " + N", hl.dsp.exec_cmd("wayle notify dnd"), { description = "Notifications: do not disturb" })
+hl.bind(M .. " + SHIFT + N", hl.dsp.exec_cmd("wayle notify dismiss-all"), { description = "Notifications: clear all" })
 
 -- Clipboard history. The picker is fuzzel in dmenu mode reading `cliphist
 -- list`, and the chosen line goes back through `cliphist decode` into wl-copy.
@@ -162,22 +164,22 @@ hl.bind(
 )
 
 -- ── Media / brightness ──────────────────────────────────────────────────────
--- Through swayosd-client, which performs the action AND draws the bar. It is a
--- full replacement for wpctl/brightnessctl, not an add-on: pairing it with them
--- would move the volume twice per press.
+-- Through wayle and brightnessctl directly. swayosd-client is gone with
+-- swayosd: wayle watches PipeWire and the backlight itself and draws its own
+-- OSD for any change, whoever made it (verified -- `wpctl set-volume` and
+-- `brightnessctl set` both pop it), so calling a dedicated OSD client would
+-- move the value twice or draw a second, competing bar.
 --
 -- The `ramp`/`transport` helpers at the top of this file carry
 -- `locked`/`repeating`; only the description differs per key.
-hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("swayosd-client --output-volume raise"), ramp("Media"))
-hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("swayosd-client --output-volume lower"), ramp("Media"))
-hl.bind("XF86AudioMute", hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"), ramp("Media"))
-hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("swayosd-client --input-volume mute-toggle"), ramp("Media"))
-hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("swayosd-client --brightness raise"), ramp("Media"))
-hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("swayosd-client --brightness lower"), ramp("Media"))
+hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wayle audio output-volume +5"), ramp("Media"))
+hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wayle audio output-volume -5"), ramp("Media"))
+hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wayle audio output-mute"), ramp("Media"))
+hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("wayle audio input-mute"), ramp("Media"))
+hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl -q set 2%+"), ramp("Media"))
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl -q set 2%-"), ramp("Media"))
 
--- Media transport goes straight to playerctl: it has no OSD, and swayosd's
--- player bar needs `--player all|auto`, which is a behaviour change nobody
--- asked for. Locked so a track can be skipped without unlocking.
+-- Media transport goes straight to playerctl: it has no OSD.
 hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), transport("Media"))
 hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), transport("Media"))
 hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), transport("Media"))

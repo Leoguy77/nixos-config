@@ -31,7 +31,7 @@ hl.env("XCURSOR_SIZE", "24")
 hl.env("XCURSOR_THEME", "Adwaita")
 
 -- ── Look ────────────────────────────────────────────────────────────────────
--- Catppuccin Mocha, the same palette as fuzzel/swaync/wlogout/hyprlock in
+-- Catppuccin Mocha, the same palette as fuzzel/wayle/wlogout/hyprlock in
 -- hyprland.nix: base #1e1e2e, surface0 #313244, surface1 #45475a, overlay0
 -- #6c7086, text #cdd6f4, blue #89b4fa.
 --
@@ -44,7 +44,10 @@ hl.config({
   general = {
     border_size = 2,
     gaps_in = 4,
-    gaps_out = 8,
+    -- 0, not 8: no margin between a window and the screen edge. `gaps_in`
+    -- above stays, so neighbouring windows are still separated -- only the
+    -- outer inset is gone. The 2px border is what remains at the edge.
+    gaps_out = 0,
     layout = "dwindle",
 
     -- Solid, not a gradient: `col.active_border` takes one colour, and the
@@ -202,15 +205,17 @@ hl.window_rule({
   float = true,
 })
 
--- The scratchpad gets its own gaps so a single window on it is inset rather
--- than pinned to the screen edge. Matches the special workspace niri's
--- `gaps_out = 8` was tuned for.
+-- The scratchpad keeps an inset of its own: with `gaps_out = 0` a single
+-- floating window would otherwise sit flush against the screen edge, which
+-- reads as a tiling artefact rather than a summoned scratchpad.
 hl.workspace_rule({ workspace = "special:magic", gaps_out = 16 })
 
--- The bar is a layer surface; animating it slides the whole top edge in on
--- every reload for no benefit. `namespace` matches the layer-shell namespace,
--- which waybar sets from its config `name` (src/bar.cpp:287-288).
-hl.layer_rule({ match = { namespace = "main" }, no_anim = true })
+-- The bar and the OSD are layer surfaces; animating them slides the whole top
+-- edge in on every reload for no benefit. `namespace` matches the layer-shell
+-- namespace, which wayle builds per output and per surface: `wayle-bar-eDP-1`
+-- for the bar (verified with `hyprctl layers`). The OSD is `wayle-osd`, and the
+-- notification popups are `wayle-notification-*` on the overlay layer.
+hl.layer_rule({ match = { namespace = "^(wayle-bar|wayle-osd|wayle-notification)" }, no_anim = true })
 
 -- ── Startup ────────────────────────────────────────────────────────────────
 -- `hl.on("hyprland.start")`, NOT a top-level `hl.exec_cmd`. A bare hl.exec_cmd
@@ -228,10 +233,10 @@ hl.on("hyprland.start", function()
   -- Wallpaper. Hyprland draws no background of its own.
   hl.exec_cmd("swaybg -i " .. os.getenv("HOME") .. "/.config/hypr/wallpaper.png -m fill")
 
-  -- The bar is NOT started here: it runs as a systemd user service
-  -- (programs.waybar.systemd in hyprland.nix) that binds to
+  -- The shell is NOT started here: it runs as a systemd user service
+  -- (systemd.user.services.wayle in hyprland.nix) bound to
   -- hyprland-session.target. Starting it from this hook as well would race the
-  -- service for the same layer surface.
+  -- service for the same layer surfaces.
 end)
 
 -- Keybinds live in their own file so a key change does not re-read the whole

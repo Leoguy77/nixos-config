@@ -12,8 +12,9 @@ a reboot is due: compare the three files that make a NixOS boot (kernel, initrd,
 modules) between what is running and what the profile points at. Both are
 world-readable, so no root helper is needed.
 
-Prints waybar `return-type: json` on stdout. Empty text means no reboot is
-pending, and `hide-empty-text` in the module config removes the module then.
+Prints one JSON line while a reboot is pending and NOTHING otherwise, which is
+what wayle's `hide-if-empty` keys on -- an empty output stream, so the module
+leaves the bar entirely instead of rendering an empty label.
 
 Ported from modules/home/gui/niri/plugins/kernel-pending/widget.luau, which
 does the same test on the niri session's bar.
@@ -61,11 +62,9 @@ def main():
     # A missing link on either side means we cannot tell, and claiming a reboot
     # is pending would put a permanent warning in the bar. Stay silent instead.
     if not all(booted) or not all(next_boot):
-        print(json.dumps({"text": ""}))
         return
 
     if booted == next_boot:
-        print(json.dumps({"text": ""}))
         return
 
     running = version(booted[0])
@@ -74,10 +73,10 @@ def main():
     print(json.dumps({
         "text": installed,
         "alt": "pending",
-        # Markup with a real newline: waybar parses every tooltip as markup
-        # (custom.cpp:289-290) and the JSON parser turns `\n` into an actual
-        # line break, which the same file renders as two lines.
-        "tooltip": f"<b>Reboot to apply {installed}</b>\n<span color='#6c7086'>Running {running}</span>",
+        # Plain text, no markup: the waybar version used <b>/<span color>, which
+        # only rendered because waybar parses tooltips as markup. Wayle shows
+        # the string as-is, so the markup would come out literally.
+        "tooltip": f"Reboot to apply {installed} (running {running})",
         "class": "pending",
     }))
 
