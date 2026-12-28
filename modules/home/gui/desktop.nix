@@ -142,7 +142,17 @@ in
     # GUI applications
     home.packages = lib.mkMerge [
       (lib.mkIf cfg.spotify (with pkgs; [ spotify ]))
-      (lib.mkIf cfg.element.enable (with pkgs; [ element-desktop ]))
+      # The wrapper flag, not the `safeStorageBackend` key in electron-config.json:
+      # Chromium only auto-detects a keyring on KDE/GNOME and picks `basic_text`
+      # under Hyprland, so Element shows "System unsupported" and will not open
+      # its database. A backend recorded in that JSON is worse than useless —
+      # Element relaunches with the OLD one and ignores this flag. The daemon
+      # this names comes from profiles/desktops/hyprland.nix.
+      (lib.mkIf cfg.element.enable [
+        (pkgs.element-desktop.override {
+          commandLineArgs = "--password-store=gnome-libsecret";
+        })
+      ])
       # wl-clipboard (wl-copy/wl-paste): Wayland clipboard CLI for terminals
       (lib.mkIf cfg.kitty [ pkgs.wl-clipboard ])
     ];
@@ -231,7 +241,6 @@ in
           disableHardwareAcceleration = false;
           enableContentProtection = false;
           openAtLoginMinimised = cfg.element.settings.openAtLoginMinimised;
-          safeStorageBackend = "kwallet6";
           locale = cfg.element.settings.locale;
         }}
         EOF

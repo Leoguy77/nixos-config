@@ -46,6 +46,16 @@
   # tumbler is the Xfce dbus service that produces them.
   services.tumbler.enable = true;
 
+  # Secret Service provider. Chromium/Electron only auto-detect a keyring on KDE
+  # and GNOME, so under Hyprland Element falls back to `basic_text` and refuses
+  # to open its database ("System unsupported"). Also puts org.freedesktop.secrets
+  # on the session bus for NetworkManager and libsecret, and unlocks with the
+  # login password through PAM (`sddm` substacks `login`, so no extra wiring).
+  # Deliberately NOT in profiles/desktop.nix: Plasma already ships its own
+  # provider (a second owner of org.freedesktop.secrets is a broken keyring), and
+  # the DE profiles are mutually exclusive.
+  services.gnome.gnome-keyring.enable = true;
+
   services.displayManager.sddm.enable = true;
   services.displayManager.sddm.wayland.enable = true;
 
