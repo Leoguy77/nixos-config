@@ -168,11 +168,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798625128,
-        "narHash": "sha256-UJsOFe6Ii5MK8bjpIAvvWugGlc5MQIulBgBoJhVvVmI=",
+        "lastModified": 1798734104,
+        "narHash": "sha256-EBfOTNraBMMW7TN1BMB571D4r5aC3E7eRLOfl+CaSck=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "92be9b8251824b857fdc27ace1b413b00a3a53d3",
+        "rev": "74d075d0d6b249101f52b7c9c2ad9f3967442931",
         "type": "github"
       },
       "original": {
@@ -231,11 +231,11 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1798711159,
-        "narHash": "sha256-mhHMkjFY5zemqBQaomMkEaT4Gg1xAOop4/ZLpFvKas0=",
+        "lastModified": 1798756005,
+        "narHash": "sha256-dOnnF9zFZwUPXu1m3u3LK5srdTVCfGj+Q31r5ARXgxs=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "8d72f8317b87ba0ff335197333dd39fd0b31ab38",
+        "rev": "205c40d3d0e52a875bf64bfa625d8f27bc3c6274",
         "type": "github"
       },
       "original": {
@@ -339,11 +339,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798717855,
-        "narHash": "sha256-jv8LkmtXOeMUnv3KlgTcP4XtwmSyVqXNL8SrUY4NmFw=",
+        "lastModified": 1798744764,
+        "narHash": "sha256-IMXQM1Rr2+NrNYvE+6k4JuKxvDWt7EbRi28kRP8a8+Y=",
         "owner": "Leoguy77",
         "repo": "pi-packages.nix",
-        "rev": "d993b9c3e257823d13dee0535349c9ff673d8f68",
+        "rev": "8ee1eb0d7a5672cbfef8e06bf21ec0a0560388fc",
         "type": "github"
       },
       "original": {
